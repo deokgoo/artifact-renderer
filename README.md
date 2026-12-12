@@ -1,18 +1,18 @@
 # duck-artifact-renderer
 
-json-render 기반 아티팩트 spec 렌더러. JSON spec을 받아 17개 컴포넌트로 네이티브 렌더링한다.
+A JSON-spec artifact renderer built on [json-render](https://json-render.dev) (Vercel Labs). Renders a declarative JSON spec into native React UI using a 17-component catalog.
 
-duckblog.dev 아티팩트 시스템에서 추출한 공용 라이브러리.
+Extracted from the [duckblog.dev](https://duckblog.dev) artifact system — the same renderer that powers generative-UI artifacts produced by LLM-authored JSON specs.
 
-## 설치
+## Install
 
 ```bash
 npm install duck-artifact-renderer @json-render/core @json-render/react react zod
-# Mermaid/Chart 컴포넌트를 쓰는 spec만:
+# only if your specs use Mermaid/Chart components:
 npm install mermaid chart.js
 ```
 
-## 사용
+## Usage
 
 ```tsx
 'use client';
@@ -22,7 +22,7 @@ const spec = {
   root: 'page',
   elements: {
     page: { type: 'Stack', props: { gap: 16 }, children: ['hero'] },
-    hero: { type: 'Text', props: { content: '제목', variant: 'h1' } },
+    hero: { type: 'Text', props: { content: 'Hello', variant: 'h1' } },
   },
 };
 
@@ -31,49 +31,55 @@ export function MyArtifact() {
 }
 ```
 
-## 컴포넌트 카탈로그 (17개)
+The spec format follows json-render conventions: a `root` element id plus an `elements` map of `{ type, props, children }` nodes. Optional top-level `state` enables input components (TextInput/Select/Checkbox) bound through the built-in `setState` action.
 
-| 컴포넌트 | 용도 |
+## Component catalog (17)
+
+| Component | Purpose |
 |---|---|
-| Stack | 세로/가로 레이아웃 컨테이너 |
-| Card | 제목/부제 카드 |
-| Text | 텍스트 (h1/h2/h3/body/caption/muted/code) |
-| Button | 클릭 버튼 (press 이벤트) |
-| TextInput / Textarea / Select / Checkbox | 입력 (state 바인딩) |
-| Badge | 상태 라벨 |
-| Stat | 지표 강조 (label + value) |
-| Alert | 강조 메시지 (info/success/warning/danger) |
-| ProgressBar | 진행률 |
-| Divider | 가로 구분선 |
-| Image | 이미지 + 캡션 |
-| LinkButton | 외부 링크 버튼 |
-| DataTable | 표 (columns + string[][]) |
-| Mermaid | 다이어그램 (지연 로드) |
-| Chart | line/bar 그래프 (지연 로드) |
+| Stack | vertical/horizontal layout container |
+| Card | titled container |
+| Text | text (h1/h2/h3/body/caption/muted/code) |
+| Button | clickable button (`press` event) |
+| TextInput / Textarea / Select / Checkbox | inputs with state binding |
+| Badge | status label |
+| Stat | metric highlight (label + value) |
+| Alert | emphasis message (info/success/warning/danger) |
+| ProgressBar | progress indicator |
+| Divider | horizontal rule |
+| Image | image + caption |
+| LinkButton | external link button |
+| DataTable | table (columns + string[][]) |
+| Mermaid | diagram (lazy-loaded) |
+| Chart | line/bar chart (lazy-loaded) |
 
-props 스키마는 zod로 정의되어 있다 — `artifactCatalog`를 내보내므로 spec 생성 시 검증에 쓸 수 있다.
+Props are defined as zod schemas in `artifactCatalog` (exported), so you can validate LLM-generated specs before rendering.
 
-## Tailwind 주의
+## Tailwind
 
-렌더러는 tailwind 유틸리티 클래스(다크모드 `dark:` 포함)로 스타일링된다. 소비 프로젝트의 tailwind 설정에 패키지를 content로 추가해야 한다:
+The renderer is styled with Tailwind utility classes (including `dark:` variants). Add the package to your Tailwind `content` globs:
 
 ```js
 // tailwind.config.js
 content: [
-  './node_modules/duck-artifact-renderer/dist/**/*.{js,mjs}',
-  // ...기존 content
+  './node_modules/duck-artifact-renderer/dist/**/*.js',
+  // ...your existing content
 ]
 ```
 
-`dark:` 변형은 소비 프로젝트의 `darkMode: 'class'`(또는 media) 설정을 따른다.
+`dark:` variants follow your project's `darkMode` setting (`class` or `media`).
 
-##peer dependencies
+## Peer dependencies
 
 - `react` >= 18
 - `@json-render/core`, `@json-render/react` >= 0.23
 - `zod` >= 3
-- `mermaid`, `chart.js` (선택 — 해당 컴포넌트 사용 시에만)
+- `mermaid`, `chart.js` (optional — only when using those components)
 
-## 라이선스
+## License
 
 MIT
+
+## 한국어
+
+duckblog.dev 아티팩트 시스템에서 추출한 json-render 기반 spec 렌더러입니다. LLM이 생성한 JSON spec을 17개 컴포넌트 카탈로그로 네이티브 렌더링하며, tailwind 유틸리티 클래스로 스타일링됩니다(다크모드 지원). 소비 프로젝트는 tailwind content에 dist glob을 추가해야 합니다.
