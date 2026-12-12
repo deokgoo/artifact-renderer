@@ -1,0 +1,507 @@
+
+
+import { useEffect, useRef, useState } from 'react';
+import { JSONUIProvider, Renderer, defineRegistry, useStateStore, type Spec } from '@json-render/react';
+import { artifactCatalog } from './artifactCatalog';
+
+/**
+ * 아티팩트 spec 렌더러 — json-render 기반.
+ *
+ * 성능: mermaid/chart.js는 해당 컴포넌트가 실제로 마운트될 때만
+ * 동적 import로 로드된다(스펙에 없는 컴포넌트는 로딩 비용 0).
+ */
+
+type Props = {
+  spec: Record<string, unknown>;
+};
+
+// 디자인 토큰 (design-guidelines.md 기준, 다크 모드 대응)
+const C = {
+  text: 'text-[#1a1a1a] dark:text-[#e5e7eb]',
+  muted: 'text-[#6b7280] dark:text-[#9ca3af]',
+  border: 'border-[#e5e7eb] dark:border-[#2d3139]',
+  surface: 'bg-[#f8f9fa] dark:bg-[#1a1d24]',
+  accent: 'text-[#2563eb] dark:text-[#3b82f6]',
+};
+
+/**
+ * 머메이드 다이어그램 — mermaid 라이브러리는 이 컴포넌트가 실제로 마운트될 때만
+ * 동적 import로 로드한다(스펙에 Mermaid가 없는 아티팩트는 로딩 비용 0).
+ */
+function MermaidDiagram({ chart, caption }: { chart: string; caption?: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const mermaid = (await import('mermaid')).default;
+        if (cancelled || !ref.current) return;
+        const dark =
+          document.documentElement.classList.contains('dark') ||
+          window.matchMedia('(prefers-color-scheme: dark)').matches;
+        mermaid.initialize({
+          startOnLoad: false,
+          theme: dark ? 'dark' : 'default',
+          securityLevel: 'strict',
+        });
+        const id = `mermaid-${Math.random().toString(36).slice(2)}`;
+        const { svg } = await mermaid.render(id, chart);
+        if (!cancelled && ref.current) ref.current.innerHTML = svg;
+      } catch (e) {
+        if (!cancelled) setError(e instanceof Error ? e.message : String(e));
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [chart]);
+
+  return (
+    <figure className="w-full">
+      <div
+        ref={ref}
+        className={`w-full overflow-x-auto rounded-xl border ${C.border} p-3 ${C.surface}`}
+        aria-label={caption ?? '다이어그램'}
+      />
+      {error && (
+        <pre className={`mt-2 whitespace-pre-wrap rounded-lg bg-[#fef2f2] p-3 text-xs text-[#dc2626] dark:bg-[#3b1e1e]`}>
+          {error}
+        </pre>
+      )}
+      {caption && !error && <figcaption className={`mt-1.5 text-xs ${C.muted}`}>{caption}</figcaption>}
+    </figure>
+  );
+}
+
+const LINE_PALETTE = ['#2563eb', '#dc2626', '#16a34a', '#d97706', '#7c3aed', '#0891b2', '#db2777', '#65a30d'];
+
+/**
+ * chart.js 그래프 — 라이브러리는 이 컴포넌트가 실제로 마운트될 때만
+ * 동적 import로 로드한다(스펙에 Chart가 없는 아티팩트는 로딩 비용 0).
+ */
+function ChartView({
+  type,
+  labels,
+  series,
+  horizontal,
+  colorByValue,
+  ySuffix,
+  height,
+  caption,
+}: {
+  type: 'line' | 'bar';
+  labels: string[];
+  series: { label: string; data: number[]; color?: string }[];
+  horizontal?: boolean;
+  colorByValue?: boolean;
+  ySuffix?: string;
+  height?: number;
+  caption?: string;
+}) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let chart: { destroy(): void } | null = null;
+    let cancelled = false;
+    (async () => {
+      try {
+        const ChartJS = (await import('chart.js/auto')).default;
+        if (cancelled || !canvasRef.current) return;
+        const dark =
+          document.documentElement.classList.contains('dark') ||
+          window.matchMedia('(prefers-color-scheme: dark)').matches;
+        const tickColor = dark ? '#9ca3af' : '#6b7280';
+        const gridColor = dark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)';
+        const datasets = series.map((s, i) => {
+          const color = s.color ?? LINE_PALETTE[i % LINE_PALETTE.length];
+          if (type === 'bar' && colorByValue && series.length === 1) {
+            return {
+              label: s.label,
+              data: s.data,
+              backgroundColor: s.data.map((v) => (v >= 0 ? '#16a34a' : '#dc2626')),
+              borderRadius: 3,
+              barPercentage: 0.75,
+            };
+          }
+          return {
+            label: s.label,
+            data: s.data,
+            borderColor: color,
+            backgroundColor: type === 'bar' ? color : color,
+            tension: 0.3,
+            pointRadius: labels.length > 60 ? 0 : 2,
+            borderWidth: 2,
+            fill: false,
+            barPercentage: 0.75,
+          };
+        });
+        chart = new ChartJS(canvasRef.current, {
+          type,
+          data: { labels, datasets },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            indexAxis: type === 'bar' && horizontal ? 'y' : 'x',
+            plugins: {
+              legend: {
+                display: series.length > 1,
+                labels: { color: tickColor, boxWidth: 10, font: { size: 10 } },
+              },
+            },
+            scales: {
+              x: {
+                ticks: { color: tickColor, maxTicksLimit: 8, font: { size: 10 } },
+                grid: { color: gridColor },
+              },
+              y: {
+                ticks: {
+                  color: tickColor,
+                  font: { size: 10 },
+                  callback(value) {
+                    // 가로 막대(indexAxis: 'y')에서는 y가 카테고리 축이므로
+                    // 라벨(종목명)을 그대로 쓰고, 수치 축에만 접미사를 붙인다.
+                    if (this.type === 'category') return this.getLabelForValue(value as number);
+                    return `${value}${ySuffix ?? ''}`;
+                  },
+                },
+                grid: { color: gridColor },
+              },
+            },
+          },
+        } as ConstructorParameters<typeof ChartJS>[1]);
+      } catch (e) {
+        if (!cancelled) setError(e instanceof Error ? e.message : String(e));
+      }
+    })();
+    return () => {
+      cancelled = true;
+      chart?.destroy();
+    };
+  }, [type, horizontal, colorByValue, ySuffix, JSON.stringify(labels), JSON.stringify(series)]);
+
+  return (
+    <figure className="w-full">
+      <div className="relative w-full" style={{ height: height ?? 280 }}>
+        <canvas ref={canvasRef} aria-label={caption ?? '차트'} />
+      </div>
+      {error && (
+        <pre className={`mt-2 whitespace-pre-wrap rounded-lg bg-[#fef2f2] p-3 text-xs text-[#dc2626] dark:bg-[#3b1e1e]`}>
+          {error}
+        </pre>
+      )}
+      {caption && !error && <figcaption className={`mt-1.5 text-xs ${C.muted}`}>{caption}</figcaption>}
+    </figure>
+  );
+}
+
+const { registry } = defineRegistry(artifactCatalog, {
+  components: {
+    Stack: ({ props, children }) => {
+      const dir = props.direction === 'horizontal' ? 'flex-row' : 'flex-col';
+      const align =
+        props.align === 'center'
+          ? 'items-center'
+          : props.align === 'end'
+            ? 'items-end'
+            : props.align === 'stretch'
+              ? 'items-stretch'
+              : 'items-start';
+      const justify =
+        props.justify === 'center'
+          ? 'justify-center'
+          : props.justify === 'end'
+            ? 'justify-end'
+            : props.justify === 'between'
+              ? 'justify-between'
+              : 'justify-start';
+      return (
+        <div
+          className={`flex ${dir} ${align} ${justify} ${props.wrap ? 'flex-wrap' : ''}`}
+          style={{ gap: props.gap, padding: props.padding }}
+        >
+          {children}
+        </div>
+      );
+    },
+
+    // A2UI basic_catalog 이식: radius 8px + 그림자 0 2px 4px (Card.js)
+    Card: ({ props, children }) => (
+      <div className={`w-full rounded-md border ${C.border} bg-white p-4 shadow-[0_2px_4px_rgba(0,0,0,0.1)] dark:bg-[#1a1d24] dark:shadow-[0_2px_4px_rgba(0,0,0,0.35)]`}>
+        {props.title && (
+          <h3 className={`text-base font-semibold ${C.text}`}>{props.title}</h3>
+        )}
+        {props.subtitle && <p className={`mt-0.5 text-sm ${C.muted}`}>{props.subtitle}</p>}
+        {(props.title || props.subtitle) && <div className="mb-3" />}
+        {children}
+      </div>
+    ),
+
+    Text: ({ props }) => {
+      const content = props.content ?? '';
+      switch (props.variant) {
+        case 'h1':
+          return <h1 className={`text-2xl font-bold tracking-tight ${C.text}`}>{content}</h1>;
+        case 'h2':
+          return <h2 className={`text-xl font-semibold tracking-tight ${C.text}`}>{content}</h2>;
+        case 'h3':
+          return <h3 className={`text-base font-semibold ${C.text}`}>{content}</h3>;
+        case 'caption':
+          return <p className={`text-sm ${C.muted}`}>{content}</p>;
+        case 'muted':
+          return <p className={`text-sm ${C.muted}`}>{content}</p>;
+        case 'code':
+          return (
+            <pre className={`overflow-x-auto rounded-lg bg-[#f3f4f6] p-3 font-mono text-[13px] leading-relaxed dark:bg-[#2d3139] ${C.text}`}>
+              <code>{content}</code>
+            </pre>
+          );
+        default:
+          return <p className={`text-[15px] leading-relaxed ${C.text}`}>{content}</p>;
+      }
+    },
+
+    // A2UI 이식: radius 4px(spacing-s), hover는 color-mix 파생색
+    // (라이트=블랙 믹스로 어둡게, 다크=화이트 믹스로 밝게 — Button.js)
+    Button: ({ props, emit }) => {
+      const variants: Record<string, string> = {
+        primary:
+          'bg-[#2563eb] text-white hover:bg-[color-mix(in_oklab,#2563eb_85%,black)] dark:bg-[#3b82f6] dark:hover:bg-[color-mix(in_oklab,#3b82f6_85%,white)]',
+        secondary: `border ${C.border} bg-white ${C.text} hover:bg-[color-mix(in_oklab,#e5e7eb_50%,white)] dark:bg-[#1a1d24] dark:hover:bg-[color-mix(in_oklab,#2d3139_60%,white)]`,
+        ghost: `${C.muted} hover:bg-[color-mix(in_oklab,#e5e7eb_50%,white)] dark:hover:bg-[#2d3139]`,
+        danger:
+          'bg-[#dc2626] text-white hover:bg-[color-mix(in_oklab,#dc2626_85%,black)] dark:hover:bg-[color-mix(in_oklab,#dc2626_85%,white)]',
+      };
+      const size = props.size === 'sm' ? 'px-3 py-1.5 text-xs' : 'px-4 py-2 text-sm';
+      return (
+        <button
+          type="button"
+          disabled={props.disabled}
+          onClick={() => emit('press')}
+          className={`rounded font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563eb]/40 disabled:cursor-not-allowed disabled:opacity-50 ${size} ${variants[props.variant] ?? variants.primary}`}
+        >
+          {props.label}
+        </button>
+      );
+    },
+
+    TextInput: ({ props, bindings }) => {
+      const { set } = useStateStore();
+      const path = bindings?.value;
+      return (
+        <label className="flex w-full flex-col gap-1.5">
+          {props.label && <span className={`text-sm font-medium ${C.text}`}>{props.label}</span>}
+          <input
+            type={props.type}
+            value={props.value == null ? '' : String(props.value)}
+            placeholder={props.placeholder}
+            onChange={(e) => path && set(path, e.target.value)}
+            className={`w-full rounded-lg border ${C.border} bg-white px-3 py-2 text-sm outline-none focus:border-[#2563eb] dark:bg-[#1a1d24] ${C.text}`}
+          />
+        </label>
+      );
+    },
+
+    Textarea: ({ props, bindings }) => {
+      const { set } = useStateStore();
+      const path = bindings?.value;
+      return (
+        <label className="flex w-full flex-col gap-1.5">
+          {props.label && <span className={`text-sm font-medium ${C.text}`}>{props.label}</span>}
+          <textarea
+            rows={props.rows}
+            value={props.value == null ? '' : String(props.value)}
+            placeholder={props.placeholder}
+            onChange={(e) => path && set(path, e.target.value)}
+            className={`w-full resize-y rounded-lg border ${C.border} bg-white px-3 py-2 text-sm outline-none focus:border-[#2563eb] dark:bg-[#1a1d24] ${C.text}`}
+          />
+        </label>
+      );
+    },
+
+    Select: ({ props, bindings }) => {
+      const { set } = useStateStore();
+      const path = bindings?.value;
+      const options = (props.options ?? []).map((o: unknown) =>
+        typeof o === 'string' ? { label: o, value: o } : (o as { label: string; value: string })
+      );
+      return (
+        <label className="flex w-full flex-col gap-1.5">
+          {props.label && <span className={`text-sm font-medium ${C.text}`}>{props.label}</span>}
+          <select
+            value={props.value == null ? '' : String(props.value)}
+            onChange={(e) => path && set(path, e.target.value)}
+            className={`w-full rounded-lg border ${C.border} bg-white px-3 py-2 text-sm outline-none focus:border-[#2563eb] dark:bg-[#1a1d24] ${C.text}`}
+          >
+            {options.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      );
+    },
+
+    Checkbox: ({ props, bindings }) => {
+      const { set } = useStateStore();
+      const path = bindings?.checked;
+      return (
+        <label className="flex cursor-pointer items-center gap-2">
+          <input
+            type="checkbox"
+            checked={Boolean(props.checked)}
+            onChange={(e) => path && set(path, e.target.checked)}
+            className="h-4 w-4 accent-[#2563eb]"
+          />
+          <span className={`text-sm ${C.text}`}>{props.label}</span>
+        </label>
+      );
+    },
+
+    Badge: ({ props }) => {
+      const tones: Record<string, string> = {
+        default: 'bg-[#f3f4f6] text-[#374151] dark:bg-[#2d3139] dark:text-[#d1d5db]',
+        info: 'bg-[#eff6ff] text-[#2563eb] dark:bg-[#1e3a5f] dark:text-[#60a5fa]',
+        success: 'bg-[#f0fdf4] text-[#16a34a] dark:bg-[#14352a] dark:text-[#4ade80]',
+        warning: 'bg-[#fffbeb] text-[#d97706] dark:bg-[#3b2f1e] dark:text-[#fbbf24]',
+        danger: 'bg-[#fef2f2] text-[#dc2626] dark:bg-[#3b1e1e] dark:text-[#f87171]',
+      };
+      return (
+        <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-medium ${tones[props.tone] ?? tones.default}`}>
+          {props.label}
+        </span>
+      );
+    },
+
+    // A2UI 이식: Card와 동일한 radius 8px 언어, 서피스 위 평면 처리
+    Stat: ({ props }) => (
+      <div className={`rounded-md border ${C.border} p-4 ${C.surface}`}>
+        <div className={`text-xs font-medium uppercase tracking-wide ${C.muted}`}>{props.label}</div>
+        <div className={`mt-1 text-2xl font-bold tracking-tight ${C.text}`}>{props.value}</div>
+        {props.hint && <div className={`mt-0.5 text-xs ${C.muted}`}>{props.hint}</div>}
+      </div>
+    ),
+
+    Alert: ({ props, children }) => {
+      const tones: Record<string, string> = {
+        info: 'border-[#bfdbfe] bg-[#eff6ff] dark:border-[#1e3a5f] dark:bg-[#17253d]',
+        success: 'border-[#bbf7d0] bg-[#f0fdf4] dark:border-[#14352a] dark:bg-[#122b21]',
+        warning: 'border-[#fde68a] bg-[#fffbeb] dark:border-[#3b2f1e] dark:bg-[#2d2517]',
+        danger: 'border-[#fecaca] bg-[#fef2f2] dark:border-[#3b1e1e] dark:bg-[#2d1717]',
+      };
+      return (
+        <div className={`w-full rounded-xl border p-4 ${tones[props.tone] ?? tones.info}`}>
+          {props.title && <div className={`text-sm font-semibold ${C.text}`}>{props.title}</div>}
+          <div className={`text-sm ${C.text} ${props.title ? 'mt-1' : ''}`}>{props.message}</div>
+          {children}
+        </div>
+      );
+    },
+
+    ProgressBar: ({ props }) => {
+      const pct = Math.min(100, Math.max(0, (props.value / props.max) * 100));
+      return (
+        <div className="w-full">
+          {props.label && (
+            <div className={`mb-1 flex justify-between text-xs ${C.muted}`}>
+              <span>{props.label}</span>
+              <span>{Math.round(pct)}%</span>
+            </div>
+          )}
+          <div className={`h-2 w-full overflow-hidden rounded-full ${C.surface}`}>
+            <div className="h-full rounded-full bg-[#2563eb] dark:bg-[#3b82f6]" style={{ width: `${pct}%` }} />
+          </div>
+        </div>
+      );
+    },
+
+    Divider: () => <hr className={`w-full border-t ${C.border}`} />,
+
+    Image: ({ props }) => (
+      <figure className="w-full">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={props.src} alt={props.alt} className="w-full rounded-xl" />
+        {props.caption && <figcaption className={`mt-1.5 text-xs ${C.muted}`}>{props.caption}</figcaption>}
+      </figure>
+    ),
+
+    LinkButton: ({ props, on }) => {
+      const click = on('click');
+      const variants: Record<string, string> = {
+        primary: 'bg-[#2563eb] text-white hover:bg-[#1d4ed8]',
+        secondary: `border ${C.border} bg-white ${C.text} hover:bg-[#f3f4f6] dark:bg-[#1a1d24]`,
+        ghost: `${C.muted} hover:bg-[#f3f4f6] dark:hover:bg-[#2d3139]`,
+      };
+      return (
+        <a
+          href={props.href}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={(e) => {
+            if (click.shouldPreventDefault) e.preventDefault();
+            click.emit();
+          }}
+          className={`inline-block rounded px-4 py-2 text-sm font-medium transition-colors ${variants[props.variant] ?? variants.secondary}`}
+        >
+          {props.label}
+        </a>
+      );
+    },
+
+    DataTable: ({ props }) => (
+      <div className={`w-full overflow-x-auto rounded-xl border ${C.border}`}>
+        <table className="w-full text-sm">
+          <thead>
+            <tr className={C.surface}>
+              {props.columns.map((col, i) => (
+                <th key={i} className={`px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide ${C.muted}`}>
+                  {col}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {props.rows.map((row, ri) => (
+              <tr key={ri} className={`border-t ${C.border}`}>
+                {row.map((cell, ci) => (
+                  <td key={ci} className={`px-3 py-2 ${C.text}`}>
+                    {cell}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    ),
+
+    Mermaid: ({ props }) => <MermaidDiagram chart={props.chart} caption={props.caption} />,
+
+    Chart: ({ props }) => (
+      <ChartView
+        type={props.type}
+        labels={props.labels}
+        series={props.series}
+        horizontal={props.horizontal}
+        colorByValue={props.colorByValue}
+        ySuffix={props.ySuffix}
+        height={props.height}
+        caption={props.caption}
+      />
+    ),
+  },
+});
+
+export default function ArtifactSpecRenderer({ spec }: Props) {
+  const typedSpec = spec as unknown as Spec;
+  return (
+    <JSONUIProvider registry={registry} initialState={(typedSpec.state ?? {}) as Record<string, unknown>}>
+      <div className="mx-auto w-full max-w-[720px] p-4">
+        <Renderer spec={typedSpec} registry={registry} />
+      </div>
+    </JSONUIProvider>
+  );
+}

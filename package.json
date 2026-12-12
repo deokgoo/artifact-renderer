@@ -1,0 +1,63 @@
+{
+  "name": "duck-artifact-renderer",
+  "version": "0.1.0",
+  "description": "json-render 기반 아티팩트 spec 렌더러 — 17개 컴포넌트 카탈로그와 React 렌더러",
+  "keywords": [
+    "json-render",
+    "artifact",
+    "spec",
+    "renderer",
+    "generative-ui"
+  ],
+  "license": "MIT",
+  "author": "deokgoo",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/deokgoo/duck-artifact-renderer"
+  },
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "build": "tsup",
+    "prepublishOnly": "npm run build"
+  },
+  "peerDependencies": {
+    "@json-render/core": ">=0.23.0",
+    "@json-render/react": ">=0.23.0",
+    "react": ">=18",
+    "zod": ">=3"
+  },
+  "peerDependenciesMeta": {
+    "mermaid": {
+      "optional": true
+    },
+    "chart.js": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@json-render/core": "^0.23.2",
+    "@json-render/react": "^0.23.2",
+    "@types/react": "^19.2.14",
+    "chart.js": "^4.6.3",
+    "mermaid": "^12.4.1",
+    "tsup": "^8.5.0",
+    "typescript": "^5.9.0",
+    "zod": "^4.1.0"
+  }
+}
