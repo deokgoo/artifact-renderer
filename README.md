@@ -69,6 +69,38 @@ content: [
 
 `dark:` variants follow your project's `darkMode` setting (`class` or `media`).
 
+## How it works
+
+Three layers, from prompt to published page:
+
+### 1. Agent skill (workflow)
+
+An AI agent follows a fixed workflow to turn a request into a published artifact:
+
+1. **Map** the request onto the 17-component catalog (metrics → Stat, tables → DataTable, charts → Chart, flows → Mermaid, inputs → TextInput/Select/Checkbox + `setState`)
+2. **Author** a JSON spec (`spec.json`) — the catalog's zod schemas are the contract, so the LLM only produces schema-valid JSON
+3. **Validate** — JSON parse check + props schema check before anything ships
+4. **Publish** — the spec is stored as-is (Firestore in this project) and served at a stable URL
+5. **Iterate** — every edit snapshots the previous version locally, then overwrites the latest copy remotely; rollback = restore a snapshot
+
+If the request exceeds the catalog, the normal path is to extend the catalog (add a component here, republish) rather than fall back to raw HTML.
+
+### 2. Artifact runtime (this package)
+
+The renderer receives the spec JSON and produces native React UI:
+
+- **No arbitrary code execution** — only schema-constrained JSON is rendered, so artifacts are safe to embed and share
+- **Lazy loading** — Mermaid and Chart.js load only when those components actually appear in a spec
+- **Dark mode** — styling uses Tailwind utility classes with `dark:` variants, following the host project's `darkMode` setting
+
+### 3. json-render (engine)
+
+The spec format and runtime are provided by [json-render](https://json-render.dev) (Vercel Labs). It handles:
+
+- **Catalog definition** — `defineCatalog` registers components with zod props schemas; the same schemas validate LLM-generated specs
+- **Spec traversal** — walks the `root`/`elements` tree and maps each node to the registered React component
+- **State & events** — a state store seeded from the spec's `state` field; `setState` actions and prop expressions (`$state`, `$bindState`, `$cond`, …) wire inputs to UI updates without any glue code in the artifact itself
+
 ## Peer dependencies
 
 - `react` >= 18
