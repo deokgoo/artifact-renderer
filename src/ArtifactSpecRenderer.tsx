@@ -197,6 +197,76 @@ function ChartView({
   );
 }
 
+/**
+ * HtmlEmbed — 완성된 html 문서를 sandboxed iframe(srcdoc)으로 렌더링한다.
+ * 기존 html 아티팩트의 보안 모델을 그대로 상속: allow-same-origin을
+ * sandbox에 포함시키지 않아 스크립트는 origin 접근·localStorage·top navigation이 차단된다.
+ * 높이는 height prop 기본값을 쓰고, iframe 내 문서가 postMessage로
+ * { type: 'artifact-embed-height', height: number }를 보내면 자동 조정한다.
+ */
+function HtmlEmbedView({
+  html,
+  height,
+  title,
+  caption,
+}: {
+  html: string;
+  height?: number;
+  title?: string;
+  caption?: string;
+}) {
+  const iframeRef = useRef<HTMLIFrameElement>(null);
+  const [autoHeight, setAutoHeight] = useState<number | null>(null);
+
+  useEffect(() => {
+    const onMessage = (e: MessageEvent) => {
+      const data = e.data as { type?: string; height?: number } | null;
+      if (!data || data.type !== 'artifact-embed-height') return;
+      // srcdoc iframe은 origin이 'null'이므로 e.origin 검증은 불가 —
+      // 메시지의 height만 숫자로 제한해 사용한다(스펙 작성자는 신뢰 소스).
+      if (typeof data.height === 'number' && data.height > 0) {
+        setAutoHeight(Math.min(4000, Math.max(100, Math.round(data.height))));
+      }
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, []);
+
+  // height prop을 명시하면 prop 고정, 생략하면 postMessage 자동 조정(기본 400).
+  const srcdoc = height
+    ? html
+    : `${html}\n<script>
+(function(){
+  function report(){
+    try {
+      parent.postMessage({ type: 'artifact-embed-height', height: document.documentElement.scrollHeight }, '*');
+    } catch (e) {}
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', report);
+  } else { report(); }
+  window.addEventListener('load', report);
+  if (typeof ResizeObserver !== 'undefined') {
+    new ResizeObserver(report).observe(document.documentElement);
+  }
+})();
+</script>`;
+
+  return (
+    <figure className="w-full">
+      <iframe
+        ref={iframeRef}
+        title={title ?? caption ?? '임베드된 html'}
+        srcDoc={srcdoc}
+        sandbox="allow-scripts"
+        style={{ height: height ?? autoHeight ?? 400 }}
+        className={`w-full rounded-xl border ${C.border} bg-white dark:bg-[#1a1d24]`}
+      />
+      {caption && <figcaption className={`mt-1.5 text-xs ${C.muted}`}>{caption}</figcaption>}
+    </figure>
+  );
+}
+
 const { registry } = defineRegistry(artifactCatalog, {
   components: {
     Stack: ({ props, children }) => {
@@ -489,6 +559,15 @@ const { registry } = defineRegistry(artifactCatalog, {
         colorByValue={props.colorByValue}
         ySuffix={props.ySuffix}
         height={props.height}
+        caption={props.caption}
+      />
+    ),
+
+    HtmlEmbed: ({ props }) => (
+      <HtmlEmbedView
+        html={props.html}
+        height={props.height}
+        title={props.title}
         caption={props.caption}
       />
     ),
