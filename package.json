@@ -1,8 +1,8 @@
 {
-  "name": "duck-artifact-renderer",
+  "name": "artifact-renderer",
   "version": "0.1.0",
   "description": "json-render based artifact spec renderer — 17-component catalog and React renderer",
-  "homepage": "https://github.com/deokgoo/duck-artifact-renderer#readme",
+  "homepage": "https://github.com/deokgoo/artifact-renderer#readme",
   "keywords": [
     "json-render",
     "artifact",
@@ -14,7 +14,7 @@
   "author": "deokgoo",
   "repository": {
     "type": "git",
-    "url": "https://github.com/deokgoo/duck-artifact-renderer"
+    "url": "https://github.com/deokgoo/artifact-renderer"
   },
   "type": "module",
   "main": "./dist/index.cjs",
