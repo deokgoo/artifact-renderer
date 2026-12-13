@@ -25,9 +25,36 @@ const C = {
 };
 
 /**
- * 머메이드 다이어그램 — mermaid 라이브러리는 이 컴포넌트가 실제로 마운트될 때만
- * 동적 import로 로드한다(스펙에 Mermaid가 없는 아티팩트는 로딩 비용 0).
+ * 머메이드 다이어그램 — mermaid는 번들에 인라인하지 않는다.
+ * 이 컴포넌트가 실제로 마운트될 때만 CDN script를 주입해 로드한다
+ * (스펙에 Mermaid가 없는 아티팩트는 로딩 비용 0, 미리보기 파일도 경량 유지).
  */
+const MERMAID_CDN = 'https://cdn.jsdelivr.net/npm/mermaid@11.12.0/dist/mermaid.min.js';
+
+type MermaidGlobal = {
+  initialize(config: object): void;
+  render(id: string, text: string): Promise<{ svg: string }>;
+};
+
+function loadMermaid(): Promise<MermaidGlobal> {
+  const w = window as Window & { mermaid?: MermaidGlobal };
+  if (w.mermaid) return Promise.resolve(w.mermaid);
+  return new Promise((resolve, reject) => {
+    const existing = document.querySelector<HTMLScriptElement>(`script[src="${MERMAID_CDN}"]`);
+    const script = existing ?? document.createElement('script');
+    const done = () => (w.mermaid ? resolve(w.mermaid) : reject(new Error('mermaid 로드 실패')));
+    if (existing) {
+      script.addEventListener('load', done);
+      script.addEventListener('error', () => reject(new Error('mermaid CDN 로드 실패')));
+      return;
+    }
+    script.src = MERMAID_CDN;
+    script.addEventListener('load', done);
+    script.addEventListener('error', () => reject(new Error('mermaid CDN 로드 실패')));
+    document.head.appendChild(script);
+  });
+}
+
 function MermaidDiagram({ chart, caption }: { chart: string; caption?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string | null>(null);
@@ -36,7 +63,7 @@ function MermaidDiagram({ chart, caption }: { chart: string; caption?: string })
     let cancelled = false;
     (async () => {
       try {
-        const mermaid = (await import('mermaid')).default;
+        const mermaid = await loadMermaid();
         if (cancelled || !ref.current) return;
         const dark =
           document.documentElement.classList.contains('dark') ||
@@ -193,6 +220,76 @@ function ChartView({
         </pre>
       )}
       {caption && !error && <figcaption className={`mt-1.5 text-xs ${C.muted}`}>{caption}</figcaption>}
+    </figure>
+  );
+}
+
+/**
+ * HtmlEmbed — 완성된 html 문서를 sandboxed iframe(srcdoc)으로 렌더링한다.
+ * 기존 html 아티팩트의 보안 모델을 그대로 상속: allow-same-origin을
+ * sandbox에 포함시키지 않아 스크립트는 origin 접근·localStorage·top navigation이 차단된다.
+ * 높이는 height prop 기본값을 쓰고, iframe 내 문서가 postMessage로
+ * { type: 'artifact-embed-height', height: number }를 보내면 자동 조정한다.
+ */
+function HtmlEmbedView({
+  html,
+  height,
+  title,
+  caption,
+}: {
+  html: string;
+  height?: number;
+  title?: string;
+  caption?: string;
+}) {
+  const iframeRef = useRef<HTMLIFrameElement>(null);
+  const [autoHeight, setAutoHeight] = useState<number | null>(null);
+
+  useEffect(() => {
+    const onMessage = (e: MessageEvent) => {
+      const data = e.data as { type?: string; height?: number } | null;
+      if (!data || data.type !== 'artifact-embed-height') return;
+      // srcdoc iframe은 origin이 'null'이므로 e.origin 검증은 불가 —
+      // 메시지의 height만 숫자로 제한해 사용한다(스펙 작성자는 신뢰 소스).
+      if (typeof data.height === 'number' && data.height > 0) {
+        setAutoHeight(Math.min(4000, Math.max(100, Math.round(data.height))));
+      }
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, []);
+
+  // height prop을 명시하면 prop 고정, 생략하면 postMessage 자동 조정(기본 400).
+  const srcdoc = height
+    ? html
+    : `${html}\n<script>
+(function(){
+  function report(){
+    try {
+      parent.postMessage({ type: 'artifact-embed-height', height: document.documentElement.scrollHeight }, '*');
+    } catch (e) {}
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', report);
+  } else { report(); }
+  window.addEventListener('load', report);
+  if (typeof ResizeObserver !== 'undefined') {
+    new ResizeObserver(report).observe(document.documentElement);
+  }
+})();
+</script>`;
+
+  return (
+    <figure className="w-full">
+      <iframe
+        ref={iframeRef}
+        title={title ?? caption ?? '임베드된 html'}
+        srcDoc={srcdoc}
+        sandbox="allow-scripts"
+        style={{ height: height ?? autoHeight ?? 400 }}
+        className={`w-full rounded-xl border ${C.border} bg-white dark:bg-[#1a1d24]`}
+      />
+      {caption && <figcaption className={`mt-1.5 text-xs ${C.muted}`}>{caption}</figcaption>}
     </figure>
   );
 }
@@ -489,6 +586,15 @@ const { registry } = defineRegistry(artifactCatalog, {
         colorByValue={props.colorByValue}
         ySuffix={props.ySuffix}
         height={props.height}
+        caption={props.caption}
+      />
+    ),
+
+    HtmlEmbed: ({ props }) => (
+      <HtmlEmbedView
+        html={props.html}
+        height={props.height}
+        title={props.title}
         caption={props.caption}
       />
     ),

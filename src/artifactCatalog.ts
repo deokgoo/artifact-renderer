@@ -5,7 +5,7 @@ import { z } from 'zod';
 /**
  * 아티팩트 spec 카탈로그 — json-render 커스텀 카탈로그.
  *
- * 17개 컴포넌트 세트. tailwind 유틸리티 클래스 기반이므로 소비 프로젝트의
+ * 18개 컴포넌트 세트. tailwind 유틸리티 클래스 기반이므로 소비 프로젝트의
  * tailwind content 설정에 이 패키지를 포함시켜야 한다.
  * 컴포넌트 구현: src/ArtifactSpecRenderer.tsx
  */
@@ -153,7 +153,7 @@ export const artifactCatalog = defineCatalog(schema, {
     },
     Mermaid: {
       description:
-        '머메이드 다이어그램을 클라이언트에서 렌더링한다. chart에 flowchart/sequence 등 머메이드 소스를 넣는다. 라이브러리는 이 컴포넌트가 사용될 때만 지연 로드된다.',
+        '머메이드 다이어그램을 클라이언트에서 렌더링한다. chart에 flowchart/sequence 등 머메이드 소스를 넣는다. 라이브러리는 이 컴포넌트가 사용될 때만 CDN에서 로드된다(해당 아티팩트만 네트워크 필요).',
       props: z.object({
         chart: z.string().describe('머메이드 다이어그램 소스 (예: "flowchart LR\\n  A --> B")'),
         caption: z.string().optional(),
@@ -179,6 +179,24 @@ export const artifactCatalog = defineCatalog(schema, {
           .describe('bar 단일 시리즈 전용: 양수 초록, 음수 빨강'),
         ySuffix: z.string().optional().describe('y축 눈금 접미사 (예: "%")'),
         height: z.number().int().min(120).max(800).default(280).describe('차트 높이(px)'),
+        caption: z.string().optional(),
+      }),
+    },
+    HtmlEmbed: {
+      description:
+        '완제품 html 문서를 spec 안에 삽입한다. 컴포넌트로 표현 불가능한 커스텀 마크업·인터랙션 구간에만 사용한다. sandboxed iframe(srcdoc)으로 렌더링되며 부모 문서의 tailwind 토큰은 상속되지 않는다 — html 내부에서 스타일을 자체 정의해야 한다.',
+      props: z.object({
+        html: z.string().describe('완성된 html 문서 문자열 (<!doctype html> 포함 권장)'),
+        height: z
+          .number()
+          .int()
+          .min(100)
+          .max(2000)
+          .optional()
+          .describe(
+            'iframe 높이(px). 생략하면 iframe 내 문서 높이를 postMessage로 자동 조정한다(기본 400)'
+          ),
+        title: z.string().optional().describe('접근성용 프레임 제목'),
         caption: z.string().optional(),
       }),
     },
