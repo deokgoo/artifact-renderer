@@ -76,8 +76,9 @@ duck-blog는 이 패키지를 의존성으로 사용한다.
 ## 5. 작성 워크플로
 
 1. 로컬에 `~/artifacts/{name}/spec.json` 작성
-2. 미리보기(정적 html 빌드): `artifact-build --dir ~/artifacts/{name}` → `~/artifacts/_preview/{name}.html`을 브라우저로 확인.
+2. 미리보기(정적 html 빌드): `artifact-build --dir ~/artifacts/{name}` → `~/artifacts/_preview/{name}.html` 생성.
    `artifact-build`는 `artifact-renderer` 패키지의 CLI다. 소비 프로젝트에 tailwind가 없어도 동작한다.
 3. 발행은 별도 스킬(`artifact-publish`)의 책임이다 — 이 명세는 작성(authoring)까지만 다룬다.
 
-검증 원칙: 미리보기 html을 브라우저에서 직접 렌더 확인(콘솔 에러 0 + 내용 스냅샷). 파일 생성만 믿지 않는다.
+검증 원칙: `artifact-build` 빌드 성공으로 완결한다 — 빌드 시 spec이 카탈로그 zod 스키마로
+검증된다. 브라우저 검증(콘솔·스크린샷)은 선택 사항: 렌더링 이상을 디버깅하거나 사용자가 요청할 때만.

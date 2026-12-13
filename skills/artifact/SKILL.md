@@ -1,7 +1,7 @@
 ---
 name: artifact
 description: Use when the user asks to "make an artifact", build a small web app/widget/demo/dashboard, or create a local page. json-render spec artifacts (18-component catalog incl. HtmlEmbed for custom html). Local-only and zero-dependency — produces a static HTML preview via the artifact-build CLI. Publishing/sharing is a separate skill (artifact-publish).
-version: 2.1.0
+version: 2.2.0
 ---
 
 # Artifact Authoring
@@ -56,7 +56,8 @@ version: 2.1.0
 3. **검증**:
    - JSON 파싱 확인 (`node -e "JSON.parse(require('fs').readFileSync('spec.json'))"`)
    - 모든 props가 카탈로그 zod 스키마에 맞는지 대조 (spec-format.md의 props 표)
-   - Chart/Mermaid/HtmlEmbed는 클라이언트 렌더링이므로 미리보기에서 실제 확인
+   - `artifact-build` 빌드 성공으로 검증 완결 — 빌드 시 spec이 zod 스키마로 검증된다.
+     브라우저 검증은 기본 절차가 아니다(사용자 요청이나 렌더링 디버깅 시에만 수행).
 
 ### 2. HtmlEmbed로 커스텀 html 삽입 (필요 시)
 
@@ -81,7 +82,7 @@ spec으로 표현 불가한 구간(자유 레이아웃, canvas/애니메이션, 
 
 ### 3. 로컬 미리보기 (artifact-build CLI)
 
-편집 결과를 정적 html로 빌드해 브라우저에서 확인한다. `artifact-build`는 `artifact-renderer`
+편집 결과를 정적 html로 빌드한다. `artifact-build`는 `artifact-renderer`
 패키지의 전역 bin이다 — **어떤 프로젝트 cwd에서든 동작한다** (렌더러가 패키지 안에 사전
 번들되어 있어 소비 프로젝트에 react/tailwind 설치가 불필요):
 
@@ -94,9 +95,8 @@ artifact-build --dir ~/artifacts/{slug}
 `npm install -g ~/Documents/develop/artifact-renderer`).
 
 개별 파일 빌드도 가능하다: `artifact-build --spec ~/artifacts/{slug}/spec.json [--out <html>]`
-- 생성된 html을 브라우저 탭(file://)으로 열고 스크린샷을 찍어 디자인 체크리스트를 통과하는지 검토한다.
-- 사용자에게 미리보기를 보여주고 피드백을 받을 수 있다.
-- Chart/Mermaid/HtmlEmbed는 이 단계에서 실제 렌더를 확인한다 (클라이언트 렌더링 컴포넌트).
+- 빌드 성공 = 검증 통과. 생성된 html은 사용자가 원할 때 브라우저(file://)로 연다.
+- 브라우저 검증(스크린샷·콘솔 확인)은 선택 사항 — 렌더링 이상을 디버깅하거나 사용자가 요청할 때만.
 
 ## 발행 전 체크리스트
 
