@@ -26,8 +26,13 @@ version: 2.0.0
 - **서빙**: Next.js — `https://duckblog.dev/artifact/{slug}`
 - **목록/관리**: `https://duckblog.dev/artifact` (관리자 로그인 필요)
 - **가시성**: `public` = 링크 아는 누구나 접근, `private` = 관리자만 접근 (기본값)
-- **CLI**: `$REPO/scripts/artifact.mjs` — `$REPO`는 next-duck-blog 저장소 루트
-  (`/Users/deokgoo/Documents/develop/next-duck-blog`)
+- **CLI**: `$DUCKBLOG_REPO/scripts/artifact.mjs` — `$DUCKBLOG_REPO`는 발행 CLI를 호스팅하는
+  저장소 루트 (기본 어댑터: next-duck-blog). 환경변수로 지정하지 않았다면 아래 워크플로의
+  `REPO=` 줄에서 경로를 직접 수정한다.
+
+> **외부 사용자 참고**: 이 스킬의 기본 어댑터는 Firestore + Next.js 서빙(duckblog.dev)이다.
+> 다른 인프라를 쓰려면 `scripts/artifact.mjs` 동급 CLI(또는 다른 발행 스크립트)와 경로만
+> 바꾸면 된다 — 스킬의 워크플로 구조(4~6단계)는 그대로 유지된다.
 
 ## 워크플로
 
@@ -36,7 +41,7 @@ version: 2.0.0
 발행은 **이르게** 한다 — 링크를 확보한 뒤 수정하며 다듬는다.
 
 ```bash
-REPO=/Users/deokgoo/Documents/develop/next-duck-blog
+REPO="${DUCKBLOG_REPO:-/path/to/next-duck-blog}"   # 환경변수 또는 경로 직접 지정
 node "$REPO/scripts/artifact.mjs" create --kind spec \
   --spec ~/artifacts/{slug}/spec.json \
   --title "제목" --summary "한 줄 요약" [--slug ...] [--visibility public]
@@ -70,7 +75,7 @@ node "$REPO/scripts/artifact.mjs" update --slug {slug} \
 ## 관리 명령
 
 ```bash
-SCRIPT=/Users/deokgoo/Documents/develop/next-duck-blog/scripts/artifact.mjs
+SCRIPT="$REPO/scripts/artifact.mjs"   # REPO는 위 4단계와 동일
 node "$SCRIPT" list                          # 목록 (html 제외)
 node "$SCRIPT" get --slug {slug}             # html 포함 전체 조회
 node "$SCRIPT" update --slug {slug} [--spec ...] [--title ...] [--visibility public|private]
