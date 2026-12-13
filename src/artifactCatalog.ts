@@ -163,7 +163,7 @@ export const artifactCatalog = defineCatalog(schema, {
       description:
         'chart.js 기반 선형/막대 그래프. 시계열 추세, 종목별 손익 비교 등에 사용한다. 라이브러리는 이 컴포넌트가 사용될 때만 지연 로드된다.',
       props: z.object({
-        type: z.enum(['line', 'bar']).default('line'),
+        type: z.enum(['line', 'bar', 'doughnut']).default('line'),
         labels: z.array(z.string()).describe('x축 라벨'),
         series: z.array(
           z.object({
@@ -177,6 +177,7 @@ export const artifactCatalog = defineCatalog(schema, {
           .boolean()
           .default(false)
           .describe('bar 단일 시리즈 전용: 양수 초록, 음수 빨강'),
+        cutout: z.string().optional().describe('doughnut 전용: 중앙 구멍 크기 (예: "62%"). 없으면 기본값'),
         ySuffix: z.string().optional().describe('y축 눈금 접미사 (예: "%")'),
         height: z.number().int().min(120).max(800).default(280).describe('차트 높이(px)'),
         caption: z.string().optional(),

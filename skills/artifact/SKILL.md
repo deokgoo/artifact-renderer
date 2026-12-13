@@ -1,7 +1,7 @@
 ---
 name: artifact
 description: Use when the user asks to "make an artifact", build a small web app/widget/demo/dashboard, or create a local page. json-render spec artifacts (18-component catalog incl. HtmlEmbed for custom html). Local-only and zero-dependency — produces a static HTML preview via the artifact-build CLI. Publishing/sharing is a separate skill (artifact-publish).
-version: 2.2.0
+version: 2.3.0
 ---
 
 # Artifact Authoring
@@ -57,6 +57,8 @@ version: 2.2.0
    - JSON 파싱 확인 (`node -e "JSON.parse(require('fs').readFileSync('spec.json'))"`)
    - 모든 props가 카탈로그 zod 스키마에 맞는지 대조 (spec-format.md의 props 표)
    - `artifact-build` 빌드 성공으로 검증 완결 — 빌드 시 spec이 zod 스키마로 검증된다.
+     단, 검증 범위는 **구조적 오류**(스키마 불일치, 잘못된 child 참조 등)다. mermaid 문법,
+     HtmlEmbed 내부 html 등 **의미적 오류는 빌드로 잡히지 않으므로** 해당 구간은 브라우저 확인이 필요하다.
      브라우저 검증은 기본 절차가 아니다(사용자 요청이나 렌더링 디버깅 시에만 수행).
 
 ### 2. HtmlEmbed로 커스텀 html 삽입 (필요 시)
@@ -95,7 +97,8 @@ artifact-build --dir ~/artifacts/{slug}
 `npm install -g ~/Documents/develop/artifact-renderer`).
 
 개별 파일 빌드도 가능하다: `artifact-build --spec ~/artifacts/{slug}/spec.json [--out <html>]`
-- 빌드 성공 = 검증 통과. 생성된 html은 사용자가 원할 때 브라우저(file://)로 연다.
+- 빌드 성공 = 구조적 오류 없음(스키마 검증 통과). 생성된 html은 사용자가 원할 때 브라우저(file://)로 연다.
+- `--validate`: 검증 전용 모드(오류 시 exit 1). `--verbose`: 단계별 빌드 타이밍 출력.
 - 브라우저 검증(스크린샷·콘솔 확인)은 선택 사항 — 렌더링 이상을 디버깅하거나 사용자가 요청할 때만.
 
 ## 발행 전 체크리스트

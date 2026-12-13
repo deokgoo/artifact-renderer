@@ -1,6 +1,6 @@
 
 
-import { useEffect, useRef, useState } from 'react';
+import { Component, useEffect, useRef, useState, type ReactNode } from 'react';
 import { JSONUIProvider, Renderer, defineRegistry, useStateStore, type Spec } from '@json-render/react';
 import { artifactCatalog } from './artifactCatalog';
 
@@ -114,15 +114,17 @@ function ChartView({
   series,
   horizontal,
   colorByValue,
+  cutout,
   ySuffix,
   height,
   caption,
 }: {
-  type: 'line' | 'bar';
+  type: 'line' | 'bar' | 'doughnut';
   labels: string[];
   series: { label: string; data: number[]; color?: string }[];
   horizontal?: boolean;
   colorByValue?: boolean;
+  cutout?: string;
   ySuffix?: string;
   height?: number;
   caption?: string;
@@ -172,6 +174,7 @@ function ChartView({
             responsive: true,
             maintainAspectRatio: false,
             indexAxis: type === 'bar' && horizontal ? 'y' : 'x',
+            cutout: type === 'doughnut' ? (cutout ?? '62%') : undefined,
             plugins: {
               legend: {
                 display: series.length > 1,
@@ -207,7 +210,7 @@ function ChartView({
       cancelled = true;
       chart?.destroy();
     };
-  }, [type, horizontal, colorByValue, ySuffix, JSON.stringify(labels), JSON.stringify(series)]);
+  }, [type, horizontal, colorByValue, cutout, ySuffix, JSON.stringify(labels), JSON.stringify(series)]);
 
   return (
     <figure className="w-full">
@@ -316,8 +319,43 @@ function HtmlEmbedView({
   );
 }
 
-const { registry } = defineRegistry(artifactCatalog, {
-  components: {
+/**
+ * 컴포넌트별 에러 바운더리 — 한 컴포넌트가 렌더 중 오류를 던져도
+ * 전체 페이지가 흰 화면이 되지 않고, 해당 컴포넌트 자리만 오류 표시로 대체된다.
+ */
+class ComponentBoundary extends Component<
+  { name: string; children: ReactNode },
+  { error: Error | null }
+> {
+  state: { error: Error | null } = { error:null };
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+  render() {
+    if (this.state.error) {
+      return (
+        <div className="w-full rounded-lg border border-[#fecaca] bg-[#fef2f2] p-3 text-sm text-[#dc2626] dark:border-[#3b1e1e] dark:bg-[#2d1717] dark:text-[#f87171]">
+          <div className="font-semibold">컴포넌트 "{this.props.name}" 렌더링 실패</div>
+          <div className="mt-1 font-mono text-xs opacity-80">{this.state.error.message}</div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+// 각 컴포넌트를 에러 바운더리로 감싼다. 컴포넌트는 요소로 렌더되므로
+// 훅은 각 컴포넌트 자신의 파이버에 속하고, 오류 시 바운더리 자리만 대체된다.
+function guard(name: string, Comp: (ctx: any) => ReactNode) {
+  const Guarded = (ctx: any) => (
+    <ComponentBoundary name={name}>
+      <Comp {...ctx} />
+    </ComponentBoundary>
+  );
+  return Guarded;
+}
+
+const rawComponents: Record<string, (ctx: any) => ReactNode> = {
     Stack: ({ props, children }) => {
       const dir = props.direction === 'horizontal' ? 'flex-row' : 'flex-col';
       const align =
@@ -454,7 +492,7 @@ const { registry } = defineRegistry(artifactCatalog, {
             onChange={(e) => path && set(path, e.target.value)}
             className={`w-full rounded-lg border ${C.border} bg-white px-3 py-2 text-sm outline-none focus:border-[#2563eb] dark:bg-[#1a1d24] ${C.text}`}
           >
-            {options.map((o) => (
+            {options.map((o: { label: string; value: string }) => (
               <option key={o.value} value={o.value}>
                 {o.label}
               </option>
@@ -575,7 +613,7 @@ const { registry } = defineRegistry(artifactCatalog, {
         <table className="w-full text-sm">
           <thead>
             <tr className={C.surface}>
-              {props.columns.map((col, i) => (
+              {props.columns.map((col: string, i: number) => (
                 <th key={i} className={`px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide ${C.muted}`}>
                   {col}
                 </th>
@@ -583,9 +621,9 @@ const { registry } = defineRegistry(artifactCatalog, {
             </tr>
           </thead>
           <tbody>
-            {props.rows.map((row, ri) => (
+            {props.rows.map((row: string[], ri: number) => (
               <tr key={ri} className={`border-t ${C.border}`}>
-                {row.map((cell, ci) => (
+                {row.map((cell: string, ci: number) => (
                   <td key={ci} className={`px-3 py-2 ${C.text}`}>
                     {cell}
                   </td>
@@ -606,6 +644,7 @@ const { registry } = defineRegistry(artifactCatalog, {
         series={props.series}
         horizontal={props.horizontal}
         colorByValue={props.colorByValue}
+        cutout={props.cutout}
         ySuffix={props.ySuffix}
         height={props.height}
         caption={props.caption}
@@ -620,7 +659,14 @@ const { registry } = defineRegistry(artifactCatalog, {
         caption={props.caption}
       />
     ),
-  },
+};
+
+const components = Object.fromEntries(
+  Object.entries(rawComponents).map(([name, Comp]) => [name, guard(name, Comp)])
+);
+
+const { registry } = defineRegistry(artifactCatalog, {
+  components: components as Parameters<typeof defineRegistry>[1]['components'],
 });
 
 export default function ArtifactSpecRenderer({ spec }: Props) {
