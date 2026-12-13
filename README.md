@@ -113,6 +113,23 @@ If a request exceeds the catalog, the intended path is to extend the catalog (ad
 
 Local static HTML is the default and complete output. Publishing is a separate, opt-in step handled by the `artifact-publish` skill, which is an **adapter**: the default adapter posts the spec to a Firestore-backed server (duckblog.dev), but the skill documents how to swap in a different backend (another Firestore project, a git registry, static hosting, …). If you don't install `skills/artifact-publish`, nothing about the local workflow changes.
 
+### Publish policy
+
+Whether publishing is mandatory, optional, or skipped is controlled by a single user-editable setting:
+
+```json
+// ~/.config/artifact/config.json
+{ "publish": "optional" }
+```
+
+| Value | Behavior |
+|---|---|
+| `"optional"` (default; also used when the file is missing) | Build finishes locally; publishing happens only on request via the `artifact-publish` skill |
+| `"required"` | After a successful build the agent must publish and report the URL; if no publishing backend is available it must report the failure instead of declaring the task done |
+| `"never"` | Local HTML is the final output; publishing steps are skipped entirely |
+
+The policy is enforced at the agent-skill level (the `artifact` skill reads it as its final workflow step); the `artifact-build` CLI itself stays backend-agnostic to preserve the zero-dependency baseline.
+
 ## Repository layout
 
 ```
