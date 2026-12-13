@@ -153,7 +153,7 @@ export const artifactCatalog = defineCatalog(schema, {
     },
     Mermaid: {
       description:
-        '머메이드 다이어그램을 클라이언트에서 렌더링한다. chart에 flowchart/sequence 등 머메이드 소스를 넣는다. 라이브러리는 이 컴포넌트가 사용될 때만 지연 로드된다.',
+        '머메이드 다이어그램을 클라이언트에서 렌더링한다. chart에 flowchart/sequence 등 머메이드 소스를 넣는다. 라이브러리는 이 컴포넌트가 사용될 때만 CDN에서 로드된다(해당 아티팩트만 네트워크 필요).',
       props: z.object({
         chart: z.string().describe('머메이드 다이어그램 소스 (예: "flowchart LR\\n  A --> B")'),
         caption: z.string().optional(),

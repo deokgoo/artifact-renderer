@@ -25,9 +25,36 @@ const C = {
 };
 
 /**
- * 머메이드 다이어그램 — mermaid 라이브러리는 이 컴포넌트가 실제로 마운트될 때만
- * 동적 import로 로드한다(스펙에 Mermaid가 없는 아티팩트는 로딩 비용 0).
+ * 머메이드 다이어그램 — mermaid는 번들에 인라인하지 않는다.
+ * 이 컴포넌트가 실제로 마운트될 때만 CDN script를 주입해 로드한다
+ * (스펙에 Mermaid가 없는 아티팩트는 로딩 비용 0, 미리보기 파일도 경량 유지).
  */
+const MERMAID_CDN = 'https://cdn.jsdelivr.net/npm/mermaid@11.12.0/dist/mermaid.min.js';
+
+type MermaidGlobal = {
+  initialize(config: object): void;
+  render(id: string, text: string): Promise<{ svg: string }>;
+};
+
+function loadMermaid(): Promise<MermaidGlobal> {
+  const w = window as Window & { mermaid?: MermaidGlobal };
+  if (w.mermaid) return Promise.resolve(w.mermaid);
+  return new Promise((resolve, reject) => {
+    const existing = document.querySelector<HTMLScriptElement>(`script[src="${MERMAID_CDN}"]`);
+    const script = existing ?? document.createElement('script');
+    const done = () => (w.mermaid ? resolve(w.mermaid) : reject(new Error('mermaid 로드 실패')));
+    if (existing) {
+      script.addEventListener('load', done);
+      script.addEventListener('error', () => reject(new Error('mermaid CDN 로드 실패')));
+      return;
+    }
+    script.src = MERMAID_CDN;
+    script.addEventListener('load', done);
+    script.addEventListener('error', () => reject(new Error('mermaid CDN 로드 실패')));
+    document.head.appendChild(script);
+  });
+}
+
 function MermaidDiagram({ chart, caption }: { chart: string; caption?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string | null>(null);
@@ -36,7 +63,7 @@ function MermaidDiagram({ chart, caption }: { chart: string; caption?: string })
     let cancelled = false;
     (async () => {
       try {
-        const mermaid = (await import('mermaid')).default;
+        const mermaid = await loadMermaid();
         if (cancelled || !ref.current) return;
         const dark =
           document.documentElement.classList.contains('dark') ||

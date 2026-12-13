@@ -62,7 +62,9 @@ if (!fs.existsSync(bundleFile)) {
   );
   process.exit(1);
 }
-const bundleJs = fs.readFileSync(bundleFile, 'utf8');
+const bundleJs = fs.readFileSync(bundleFile, 'utf8')
+  // 인라인 script 태그를 중간에 종료시킬 수 있는 리터럴 시퀀스 이스케이프
+  .replace(/<\/(script)/gi, '<\\/$1');
 
 async function main() {
   // 2) tailwind CSS — 패키지 빌드 시 사전 생성된 styles.css를 인라인.
@@ -74,7 +76,7 @@ async function main() {
     );
     process.exit(1);
   }
-  const tailwindCss = fs.readFileSync(cssFile, 'utf8');
+  const tailwindCss = fs.readFileSync(cssFile, 'utf8').replace(/<\/(style)/gi, '<\\/$1');
 
   // 3) 단일 HTML 조립 (spec JSON 인라인)
   const html = `<!DOCTYPE html>
