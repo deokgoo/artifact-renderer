@@ -24,9 +24,12 @@ The CLI needs nothing else — no project, no `node_modules`, no peer packages. 
 
 ### 2. Install the agent skills (optional, for AI-agent workflows)
 
+The skills ship inside the npm package:
+
 ```bash
-git clone https://github.com/deokgoo/artifact-renderer
-cp -R artifact-renderer/skills/artifact ~/.config/opencode/skill/
+cp -R "$(npm root -g)/artifact-renderer/skills/artifact" ~/.config/opencode/skill/
+# optional, only if you want online publishing:
+cp -R "$(npm root -g)/artifact-renderer/skills/artifact-publish" ~/.config/opencode/skill/
 ```
 
 - `skills/artifact` — authoring workflow (spec → local static HTML). Local-only, self-contained.
