@@ -138,7 +138,7 @@ const specNormalizedRaw = JSON.stringify(normalized);
 
 // ── 2단계: 구조 검증 (root/children 참조 등) ────────────────────────────
 const structural = step('validate:structural', () =>
-  validateSpec(normalized as Parameters<typeof validateSpec>[0], { checkOrphans: true })
+  validateSpec(normalized as unknown as Parameters<typeof validateSpec>[0], { checkOrphans: true })
 );
 if (!structural.valid) {
   fail(`spec 구조 검증 실패:\n${formatSpecIssues(structural.issues)}`);
@@ -151,7 +151,7 @@ if (!structural.valid) {
 const schemaResult = step('validate:schema', () => {
   const errors: string[] = [];
   for (const [key, el] of Object.entries(normalized.elements ?? {})) {
-    const comp = artifactCatalog.data.components[el.type as string];
+    const comp = (artifactCatalog.data.components as Record<string, { props: unknown } | undefined>)[String(el.type)];
     if (!comp) continue; // 미지 type은 구조 검증(ref enum)에서 이미 걸러짐
     const result = (comp.props as { safeParse(v: unknown): { success: boolean; error?: { issues: Array<{ path: (string | number)[]; message: string }> } } }).safeParse(el.props);
     if (!result.success) {
