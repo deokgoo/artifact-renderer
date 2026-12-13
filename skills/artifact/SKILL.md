@@ -1,7 +1,7 @@
 ---
 name: artifact
 description: Use when the user asks to "make an artifact", build a small web app/widget/demo/dashboard, or create a local page. json-render spec artifacts (18-component catalog incl. HtmlEmbed for custom html). Local-only and zero-dependency — produces a static HTML preview via the artifact-build CLI. Publishing/sharing is a separate skill (artifact-publish).
-version: 2.3.0
+version: 2.4.0
 ---
 
 # Artifact Authoring
@@ -16,7 +16,8 @@ version: 2.3.0
   html만 있는 아티팩트도 "root가 HtmlEmbed인 spec"으로 표현한다.
 - **무의존 기준선(zero-dependency baseline).** 스킬 + `artifact-renderer` 패키지만 있으면
   로컬 정적 html 산출물을 낼 수 있어야 한다. Firestore·서버·DB·tailwind는 선택 사항이다.
-- **정적 우선(static-first).** spec → 정적 html 빌드가 기본 경로다. 발행은 그 뒤의 선택 단계다.
+- **정적 우선(static-first).** spec → 정적 html 빌드가 기본 경로다. 발행은 그 뒤의 단계이며,
+  필수/선택/제외는 `~/.config/artifact/config.json`의 `publish` 값으로 사용자가 정한다.
 
 ## 산출물 구조
 
@@ -101,6 +102,30 @@ artifact-build --dir ~/artifacts/{slug}
 - `--validate`: 검증 전용 모드(오류 시 exit 1). `--verbose`: 단계별 빌드 타이밍 출력.
 - 브라우저 검증(스크린샷·콘솔 확인)은 선택 사항 — 렌더링 이상을 디버깅하거나 사용자가 요청할 때만.
 
+### 4. 발행 (정책에 따름)
+
+`~/.config/artifact/config.json`의 `publish` 값을 확인하고 정책 표에 따라 처리한다
+(상세는 아래 "발행 정책" 섹션). `"required"`이면 빌드 직후 `artifact-publish` 스킬로 발행하고
+URL을 보고해야 작업이 완결된다.
+
+## 발행 정책 (사용자 토글)
+
+발행 여부(필수/선택/제외)는 **설정 파일**로 결정한다 — 사용자가 직접 값을 바꿔 정책을 변경한다:
+
+```json
+// ~/.config/artifact/config.json
+{ "publish": "optional" }
+```
+
+| 값 | 동작 |
+|---|---|
+| `"optional"` (기본, 파일 없으면 동일) | 빌드 후 완료. 발행은 사용자가 요청할 때만 `artifact-publish` 스킬로 진행 |
+| `"required"` | 빌드 성공 후 **무조건** `artifact-publish` 스킬(또는 동급 CLI)로 발행하고 URL을 보고한다. 발행 수단이 없거나 실패하면 **작업 완결을 선언하지 않고** 오류와 원인을 보고한다 |
+| `"never"` | 로컬 html로 완결. 발행 관련 단계를 언급하지 않는다 |
+
+정책 확인은 워크플로 마지막(4단계)에서 한다. 파일이 없거나 파싱 불가면 `"optional"`로 간주하고
+사용자에게 현재 설정을 한 줄로 알린다.
+
 ## 발행 전 체크리스트
 
 `references/design-guidelines.md` 하단의 체크리스트를 통과한다. 핵심:
@@ -118,5 +143,6 @@ artifact-build --dir ~/artifacts/{slug}
 
 ## 다음 단계
 
-로컬 미리보기가 확정되면 공유가 필요할 때만 `artifact-publish` 스킬로 넘어간다.
-발행 없이 로컬 html만 필요한 경우 이 스킬로 완결된다.
+로컬 미리보기가 확정되면 발행 정책(`publish` 값)에 따라 처리한다: `"required"`면 즉시
+`artifact-publish` 스킬로 발행, `"optional"`이면 사용자가 요청할 때만 발행, `"never"`면
+이 스킬로 완결된다.
