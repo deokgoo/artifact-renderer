@@ -6,15 +6,27 @@ Render declarative JSON specs into React UI (via [json-render](https://json-rend
 
 ## Quick start
 
-### 1. Install the CLI
+### Install with an AI agent (easiest)
 
-Once published on npm:
+Paste this into your AI agent (OpenCode, Claude Code, Cursor, …) and it will do the rest:
+
+> Install artifact-renderer for me: run `npm install -g artifact-renderer`, then copy the skills with `cp -R "$(npm root -g)/artifact-renderer/skills/artifact" ~/.config/opencode/skill/` (adjust the skills directory for your agent), then build a test artifact to verify.
+
+Or run the one-liner yourself:
+
+```bash
+npm install -g artifact-renderer && mkdir -p ~/.config/opencode/skill && cp -R "$(npm root -g)/artifact-renderer/skills/artifact" ~/.config/opencode/skill/
+```
+
+After that, ask your agent: *"make an artifact about X"*.
+
+### 1. Install the CLI
 
 ```bash
 npm install -g artifact-renderer
 ```
 
-Until then (or to track the dev branch), install from git:
+To track the dev branch instead of the published release:
 
 ```bash
 npm install -g github:deokgoo/artifact-renderer
