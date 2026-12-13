@@ -39,6 +39,7 @@
   "scripts": {
     "build": "tsup && npm run build:styles",
     "build:styles": "tailwindcss -c tailwind.config.cjs -i styles.input.css -o dist/styles.css --minify",
+    "prepare": "npm run build",
     "prepublishOnly": "npm run build"
   },
   "peerDependencies": {
@@ -48,9 +49,6 @@
     "zod": ">=3"
   },
   "peerDependenciesMeta": {
-    "mermaid": {
-      "optional": true
-    },
     "chart.js": {
       "optional": true
     }

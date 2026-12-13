@@ -1,0 +1,117 @@
+---
+name: artifact
+description: Use when the user asks to "make an artifact", build a small web app/widget/demo/dashboard, or create a local page. json-render spec artifacts (18-component catalog incl. HtmlEmbed for custom html). Local-only and zero-dependency — produces a static HTML preview via the artifact-build CLI. Publishing/sharing is a separate skill (artifact-publish).
+version: 2.1.0
+---
+
+# Artifact Authoring
+
+사용자가 "아티팩트 만들어줘", "작은 앱/위젯/대시보드/데모 만들어줘", "로컬 페이지 만들어줘" 요청을 하면 이 스킬을 사용한다.
+**이 스킬은 작성(authoring) 전담이다** — 로컬에서만 동작하고, 발행/공유는 하지 않는다. 공유 링크가 필요하면 `artifact-publish` 스킬을 사용한다.
+
+## 핵심 원칙
+
+- **모든 아티팩트는 spec이다.** 예전에는 spec/html 두 kind가 있었지만 지금은 폐지됐다.
+  커스텀 html이 필요하면 별도 kind가 아니라 spec 안의 **HtmlEmbed 컴포넌트**(18번째)로 삽입한다.
+  html만 있는 아티팩트도 "root가 HtmlEmbed인 spec"으로 표현한다.
+- **무의존 기준선(zero-dependency baseline).** 스킬 + `artifact-renderer` 패키지만 있으면
+  로컬 정적 html 산출물을 낼 수 있어야 한다. Firestore·서버·DB·tailwind는 선택 사항이다.
+- **정적 우선(static-first).** spec → 정적 html 빌드가 기본 경로다. 발행은 그 뒤의 선택 단계다.
+
+## 산출물 구조
+
+- **로컬 작업 디렉터리**: `~/artifacts/{slug}/` — 모든 생성/수정은 여기서 이뤄진다
+- **버전 스냅샷**: `~/artifacts/{slug}/versions/` — 수정 전 스냅샷 누적(롤백용), 로컬에만 존재
+
+```
+~/artifacts/{slug}/
+├── spec.json         # 아티팩트 정의 (유일한 작업 파일)
+├── versions/
+│   └── v1.json       # 수정 전 스냅샷 누적
+└── meta.json         # { "slug", "title", "summary" } — 선택
+```
+
+- html 아티팩트도 `spec.json` 하나로 표현한다 (`index.html` 별도 파일 불필요).
+- `meta.json`의 `summary`는 1~2문장 요약 — 발행 시 사용한다.
+
+## 워크플로
+
+### 0. spec 우선 + 갭 판단 (작업 시작 전)
+
+요구사항을 `references/spec-format.md`의 18개 컴포넌트에 매핑한다
+(요약 지표→Stat, 표→DataTable, 차트→Chart, 흐름도→Mermaid, 입력/상태→TextInput/Select/Checkbox+setState 등).
+
+- **갭이 있으면 카탈로그 확장을 먼저 검토한다** — 빠진 컴포넌트는 외부 저장소
+  `artifact-renderer`(github.com/deokgoo/artifact-renderer)의 `src/artifactCatalog.ts` +
+  `src/ArtifactSpecRenderer.tsx`에 추가하는 것이 정상 경로다 (예: doughnut 차트, HtmlEmbed 추가 사례).
+- 커스텀 마크업·인터랙션 구간은 **HtmlEmbed**로 처리한다 — spec으로 표현 가능한 부분과
+  html이 필요한 부분의 경계를 사용자에게 알리고 진행.
+- 카탈로그 확장이 과하거나 즉시 필요하면, 해당 구간만 HtmlEmbed로 때우고 나중 확장을 검토한다.
+
+### 1. spec 작성 → 데이터 → 검증
+
+1. **컴포넌트 선택**: 요구사항을 카탈로그 컴포넌트에 매핑한 뒤 `~/artifacts/{slug}/spec.json`에 작성
+   (형식은 `references/spec-format.md`)
+2. **데이터 추가**: 실제 데이터를 spec에 채워 넣는다. 상태 바인딩이 필요하면 `state` + `$bindState` 사용
+3. **검증**:
+   - JSON 파싱 확인 (`node -e "JSON.parse(require('fs').readFileSync('spec.json'))"`)
+   - 모든 props가 카탈로그 zod 스키마에 맞는지 대조 (spec-format.md의 props 표)
+   - Chart/Mermaid/HtmlEmbed는 클라이언트 렌더링이므로 미리보기에서 실제 확인
+
+### 2. HtmlEmbed로 커스텀 html 삽입 (필요 시)
+
+spec으로 표현 불가한 구간(자유 레이아웃, canvas/애니메이션, 복잡한 인터랙션)은 HtmlEmbed에 담는다:
+
+```json
+{
+  "type": "HtmlEmbed",
+  "props": {
+    "html": "<!doctype html><html>...완성된 html 문서...</html>",
+    "caption": "무엇을 보여주는 구간인지"
+  }
+}
+```
+
+- iframe은 `sandbox="allow-scripts"`(allow-same-origin 제외)로 렌더된다 — 보안상 부모 origin 접근 불가.
+- **부모 tailwind 토큰이 상속되지 않는다** — html 내부에서 `<style>`로 스타일을 자체 정의한다.
+- 무게 최소화: vanilla JS/CSS 우선, 외부 의존성은 CDN만, 인라인 `<style>`/`<script>` 허용.
+- html만 있는 아티팩트도 root를 HtmlEmbed로 한 spec으로 작성한다.
+
+### 3. 로컬 미리보기 (artifact-build CLI)
+
+편집 결과를 정적 html로 빌드해 브라우저에서 확인한다. `artifact-build`는 `artifact-renderer`
+패키지의 전역 bin이다 — **어떤 프로젝트 cwd에서든 동작한다** (렌더러가 패키지 안에 사전
+번들되어 있어 소비 프로젝트에 react/tailwind 설치가 불필요):
+
+```bash
+artifact-build --dir ~/artifacts/{slug}
+# → ~/artifacts/_preview/{slug}.html 생성, { "preview": "...", "sizeKB": ... } 출력
+```
+
+전역 설치여야 한다. 없으면: `npm install -g artifact-renderer` (또는 로컬 소스:
+`npm install -g ~/Documents/develop/artifact-renderer`).
+
+개별 파일 빌드도 가능하다: `artifact-build --spec ~/artifacts/{slug}/spec.json [--out <html>]`
+- 생성된 html을 브라우저 탭(file://)으로 열고 스크린샷을 찍어 디자인 체크리스트를 통과하는지 검토한다.
+- 사용자에게 미리보기를 보여주고 피드백을 받을 수 있다.
+- Chart/Mermaid/HtmlEmbed는 이 단계에서 실제 렌더를 확인한다 (클라이언트 렌더링 컴포넌트).
+
+## 발행 전 체크리스트
+
+`references/design-guidelines.md` 하단의 체크리스트를 통과한다. 핵심:
+
+- 모바일 대응 (viewport meta, 반응형 레이아웃)
+- 타이포/색상이 디자인 토큰 기준을 따르는가
+- 빈 상태/로딩/에러 상태 처리
+- 다크 모드 고려
+- 불필요한 외부 의존성 제거, 페이지 무게 확인
+
+## 반복 수정 (버전 스냅샷)
+
+수정할 때마다: 현재 `spec.json`을 `versions/v{N}.json`으로 복사(N은 현재 버전+1) → 편집 →
+`artifact-build`로 재검증. 스냅샷은 로컬에만 유지한다(발행 어댑터에는 올리지 않음).
+
+## 다음 단계
+
+로컬 미리보기가 확정되면 공유가 필요할 때만 `artifact-publish` 스킬로 넘어간다.
+발행 없이 로컬 html만 필요한 경우 이 스킬로 완결된다.

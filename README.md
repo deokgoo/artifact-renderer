@@ -1,18 +1,59 @@
 # artifact-renderer
 
-A JSON-spec artifact renderer built on [json-render](https://json-render.dev) (Vercel Labs). Renders a declarative JSON spec into native React UI using a 17-component catalog.
+Render declarative JSON specs into React UI (via [json-render](https://json-render.dev)) and build them into single-file static HTML pages. Ships with OpenCode agent skills so an AI agent can author artifacts end-to-end.
 
-Extracted from the duckblog.dev artifact system — the same renderer that powers generative-UI artifacts produced by LLM-authored JSON specs.
+**One repo, everything included:** the renderer library, the `artifact-build` CLI (zero runtime dependencies, React pre-bundled), and the agent skills.
 
-## Install
+## Quick start
+
+### 1. Install the CLI
+
+Once published on npm:
+
+```bash
+npm install -g artifact-renderer
+```
+
+Until then (or to track the dev branch), install from git:
+
+```bash
+npm install -g github:deokgoo/artifact-renderer
+```
+
+The CLI needs nothing else — no project, no `node_modules`, no peer packages. It reads a spec and emits one self-contained `.html` file.
+
+### 2. Install the agent skills (optional, for AI-agent workflows)
+
+```bash
+git clone https://github.com/deokgoo/artifact-renderer
+cp -R artifact-renderer/skills/artifact ~/.config/opencode/skill/
+```
+
+- `skills/artifact` — authoring workflow (spec → local static HTML). Local-only, self-contained.
+- `skills/artifact-publish` — optional publishing adapter (see [Publishing](#publishing-optional)). Skip it if you don't need online sharing.
+
+After copying, restart OpenCode (or reload skills). Then just ask the agent: *"make an artifact about X"*.
+
+### 3. Build a page manually (no agent needed)
+
+```bash
+artifact-build --spec spec.json --out preview.html
+open preview.html
+```
+
+See `--help` for options. Output is a single HTML file with everything inlined.
+
+## CLI details
+
+- **Zero runtime dependencies.** The React renderer is pre-bundled into the CLI at package build time and inlined into the output HTML. Only Node built-ins (`fs`, `path`, `os`, `url`) are used at runtime.
+- **Mermaid is loaded from CDN** (`mermaid@11.12.0` via jsdelivr) only when a spec actually contains a Mermaid component. Artifacts without Mermaid are fully offline.
+- **HtmlEmbed** lets a spec embed raw HTML in a sandboxed iframe (`srcdoc`, `allow-scripts` only), with automatic height sync.
+
+## Library usage (React apps)
 
 ```bash
 npm install artifact-renderer @json-render/core @json-render/react react zod
-# only if your specs use Mermaid/Chart components:
-npm install mermaid chart.js
 ```
-
-## Usage
 
 ```tsx
 'use client';
@@ -33,7 +74,19 @@ export function MyArtifact() {
 
 The spec format follows json-render conventions: a `root` element id plus an `elements` map of `{ type, props, children }` nodes. Optional top-level `state` enables input components (TextInput/Select/Checkbox) bound through the built-in `setState` action.
 
-## Component catalog (17)
+Styling uses Tailwind utility classes (including `dark:` variants). Add the package to your Tailwind `content` globs:
+
+```js
+// tailwind.config.js
+content: [
+  './node_modules/artifact-renderer/dist/**/*.js',
+  // ...your existing content
+]
+```
+
+Props are defined as zod schemas in `artifactCatalog` (exported), so you can validate LLM-generated specs before rendering.
+
+## Component catalog (18)
 
 | Component | Purpose |
 |---|---|
@@ -50,63 +103,47 @@ The spec format follows json-render conventions: a `root` element id plus an `el
 | Image | image + caption |
 | LinkButton | external link button |
 | DataTable | table (columns + string[][]) |
-| Mermaid | diagram (lazy-loaded) |
-| Chart | line/bar chart (lazy-loaded) |
+| Mermaid | diagram (loaded from CDN on demand) |
+| Chart | line/bar chart (chart.js, lazy-loaded) |
+| HtmlEmbed | raw HTML in a sandboxed iframe |
 
-Props are defined as zod schemas in `artifactCatalog` (exported), so you can validate LLM-generated specs before rendering.
+If a request exceeds the catalog, the intended path is to extend the catalog (add a component, rebuild) rather than fall back to raw HTML — except when raw HTML is genuinely the right tool, which is what HtmlEmbed is for.
 
-## Tailwind
+## Publishing (optional)
 
-The renderer is styled with Tailwind utility classes (including `dark:` variants). Add the package to your Tailwind `content` globs:
+Local static HTML is the default and complete output. Publishing is a separate, opt-in step handled by the `artifact-publish` skill, which is an **adapter**: the default adapter posts the spec to a Firestore-backed server (duckblog.dev), but the skill documents how to swap in a different backend (another Firestore project, a git registry, static hosting, …). If you don't install `skills/artifact-publish`, nothing about the local workflow changes.
 
-```js
-// tailwind.config.js
-content: [
-  './node_modules/artifact-renderer/dist/**/*.js',
-  // ...your existing content
-]
+## Repository layout
+
+```
+skills/
+  artifact/          # authoring skill (steps: spec → local HTML)
+  artifact-publish/  # optional publishing adapter skill
+src/
+  index.ts           # library entry (ArtifactSpecRenderer, artifactCatalog)
+  cli.ts             # artifact-build CLI
+  cliEntry.tsx       # renderer bundle entry (pre-bundled into the CLI)
+  ArtifactSpecRenderer.tsx
+  artifactCatalog.ts # zod schemas for the 18 components
+dist/                # build output (published to npm)
 ```
 
-`dark:` variants follow your project's `darkMode` setting (`class` or `media`).
+## Development
 
-## How it works
+```bash
+npm install
+npm run build        # tsup (library + cli + renderer bundle) + tailwind styles
+npm link             # or: npm install -g . — try the CLI locally
+```
 
-Three layers, from prompt to published page:
+The CLI inlines `dist/renderer-bundle.js` and `dist/styles.css` into its HTML output, escaping `</script` / `</style` literals so inlining can't break the page.
 
-### 1. Agent skill (workflow)
-
-An AI agent follows a fixed workflow to turn a request into a published artifact:
-
-1. **Map** the request onto the 17-component catalog (metrics → Stat, tables → DataTable, charts → Chart, flows → Mermaid, inputs → TextInput/Select/Checkbox + `setState`)
-2. **Author** a JSON spec (`spec.json`) — the catalog's zod schemas are the contract, so the LLM only produces schema-valid JSON
-3. **Validate** — JSON parse check + props schema check before anything ships
-4. **Publish** — the spec is stored as-is (Firestore in this project) and served at a stable URL
-5. **Iterate** — every edit snapshots the previous version locally, then overwrites the latest copy remotely; rollback = restore a snapshot
-
-If the request exceeds the catalog, the normal path is to extend the catalog (add a component here, republish) rather than fall back to raw HTML.
-
-### 2. Artifact runtime (this package)
-
-The renderer receives the spec JSON and produces native React UI:
-
-- **No arbitrary code execution** — only schema-constrained JSON is rendered, so artifacts are safe to embed and share
-- **Lazy loading** — Mermaid and Chart.js load only when those components actually appear in a spec
-- **Dark mode** — styling uses Tailwind utility classes with `dark:` variants, following the host project's `darkMode` setting
-
-### 3. json-render (engine)
-
-The spec format and runtime are provided by [json-render](https://json-render.dev) (Vercel Labs). It handles:
-
-- **Catalog definition** — `defineCatalog` registers components with zod props schemas; the same schemas validate LLM-generated specs
-- **Spec traversal** — walks the `root`/`elements` tree and maps each node to the registered React component
-- **State & events** — a state store seeded from the spec's `state` field; `setState` actions and prop expressions (`$state`, `$bindState`, `$cond`, …) wire inputs to UI updates without any glue code in the artifact itself
-
-## Peer dependencies
+## Peer dependencies (library form only)
 
 - `react` >= 18
 - `@json-render/core`, `@json-render/react` >= 0.23
 - `zod` >= 3
-- `mermaid`, `chart.js` (optional — only when using those components)
+- `chart.js` (optional — only when using Chart components; Mermaid is CDN-loaded)
 
 ## License
 

@@ -7,7 +7,7 @@ export default [
     dts: true,
     sourcemap: true,
     clean: true,
-    external: ['react', '@json-render/core', '@json-render/react', 'zod', 'mermaid', 'chart.js'],
+    external: ['react', '@json-render/core', '@json-render/react', 'zod', 'chart.js'],
     banner: { js: "'use client';" },
   }),
   defineConfig({
