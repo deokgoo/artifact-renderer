@@ -244,6 +244,12 @@ function HtmlEmbedView({
 }) {
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const [autoHeight, setAutoHeight] = useState<number | null>(null);
+  // file:// 프로토콜에서는 sandbox가 붙은 srcdoc iframe이 프레임 생성조차
+  // 되지 않는다(크로미엄 계열의 opaque origin 제한). 로컬 정적 프리뷰에서도
+  // 내용이 보이도록 file: 환경에서는 스크립트 실행 없이 인라인 렌더링으로
+  // 폴백한다. innerHTML 삽입 방식이라 <script>는 실행되지 않으므로 안전하다.
+  const isFileProtocol =
+    typeof window !== 'undefined' && window.location.protocol === 'file:';
 
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
@@ -278,6 +284,22 @@ function HtmlEmbedView({
   }
 })();
 </script>`;
+
+  if (isFileProtocol) {
+    // file:// 프리뷰 폴백: 구조적 태그(<html>/<body> 등)는 무시되고 내용만
+    // 유지되며, script는 실행되지 않는다. 전체 동작은 http(s) 서빙 필요.
+    return (
+      <figure className="w-full">
+        <div
+          className={`w-full rounded-xl border ${C.border} bg-white dark:bg-[#1a1d24] p-3`}
+          dangerouslySetInnerHTML={{ __html: html }}
+        />
+        <figcaption className={`mt-1.5 text-xs ${C.muted}`}>
+          {caption ?? '임베드된 html'} — file:// 프리뷰: 스크립트 미실행, http(s) 서빙 시 sandbox iframe으로 렌더링
+        </figcaption>
+      </figure>
+    );
+  }
 
   return (
     <figure className="w-full">
