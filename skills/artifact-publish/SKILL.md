@@ -1,7 +1,7 @@
 ---
 name: artifact-publish
 description: Use when the user asks to publish an artifact, get a shareable link, put a local page online, or manage published artifacts. Takes a locally finalized artifact from ~/artifacts/{slug}/spec.json and publishes it to Firestore (served at duckblog.dev/artifact/{slug}). Authoring is handled by the artifact skill; this skill is the optional publishing adapter.
-version: 2.0.0
+version: 2.1.0
 ---
 
 # Artifact Publish
@@ -86,7 +86,7 @@ node "$SCRIPT" delete --slug {slug}
 
 ## 주의
 
-- Firestore 인증정보는 `.env.local`에만 있다. 스크립트가 자동 로드하므로 별도 처리 불필요.
+- Firestore 인증정보는 전역 환경변수(`FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY`, `FIREBASE_DATABASE_ID`)로 주입된다 — `~/.zshenv`에 설정되어 있으므로 별도 처리 불필요. `.env.local`이 있으면 dotenv가 로드하지만, 이미 설정된 전역 환경변수가 우선한다.
 - 삭제는 즉시 반영된다 (캐시 없음).
 - 배포 전에는 Vercel 수동 배포가 필요할 수 있다 — API/페이지 코드가 아직 프로덕션에 없으면 404일 수 있음. 이 경우 사용자에게 Vercel 배포를 요청한다.
 - Firestore에는 버전 히스토리를 올리지 않는다 (비용 최소화). 히스토리는 로컬 `versions/`에만 존재.
