@@ -10,4 +10,7 @@ import { ArtifactSpecRenderer } from './index';
 
 const data = document.getElementById('spec-data');
 const spec = JSON.parse(data ? data.textContent : '{}');
-createRoot(document.getElementById('root')).render(<ArtifactSpecRenderer spec={spec} />);
+const root = document.getElementById('root');
+if (root) {
+  createRoot(root).render(<ArtifactSpecRenderer spec={spec} />);
+}
