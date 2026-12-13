@@ -41,6 +41,29 @@ for (let i = 2; i < process.argv.length; i++) {
 }
 
 const verbose = Boolean(args.verbose);
+
+// ── 도움말: --help / -h면 사용법 출력 후 종료 ────────────────────────────
+if (args.help || args.h) {
+  console.log(`artifact-build — spec 아티팩트를 정적 html로 빌드한다.
+
+사용법:
+  artifact-build --spec <spec.json> [--out <html파일>] [--validate] [--verbose]
+  artifact-build --dir ~/artifacts/{slug}   # spec.json 읽기
+
+옵션:
+  --spec <파일>    검증/빌드할 spec.json 경로
+  --dir <디렉터리> spec.json이 들어 있는 디렉터리
+  --out <파일>     출력 html 경로 (기본: ~/artifacts/_preview/{이름}.html)
+  --validate       빌드 없이 spec 검증만 수행한다 (CI/lint용). 종료 코드로 결과 반환.
+  --verbose        단계별 소요 시간을 출력한다.
+  --help, -h       이 도움말을 출력한다.
+
+검증 범위 (빌드 성공 = 구조적 오류 없음):
+  JSON 문법, 구조 검증(root/children 참조), 스키마 검증(컴포넌트별 props 타입).
+  mermaid 문법, HtmlEmbed 내용 등 시맨틱 오류는 검출하지 못한다.`);
+  process.exit(0);
+}
+
 const timings: Array<{ step: string; ms: number }> = [];
 
 function step<T>(label: string, fn: () => T): T {
