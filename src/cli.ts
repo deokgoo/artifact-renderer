@@ -1,15 +1,14 @@
-import { build } from 'esbuild';
 import path from 'path';
 import fs from 'fs';
 import os from 'os';
-import { createRequire } from 'module';
 import { fileURLToPath } from 'url';
 
 /**
  * artifact-build — spec 아티팩트를 단일 정적 html로 빌드한다.
  *
- * 렌더러 + 카탈로그 + tailwind CSS를 단일 파일로 번들링하므로
- * file://로 열어 바로 확인할 수 있다. 네트워크·서버·DB 불필요.
+ * 렌더러는 패키지 빌드 시 사전 번들된 dist/renderer-bundle.js를 인라인하므로
+ * 실행 시점에 cwd에서 react/@json-render를 해석할 필요가 없다.
+ * 즉, 패키지 전역 설치만 있으면 어느 디렉터리에서든 동작한다 (무의존 기준선).
  *
  * 사용법:
  *   artifact-build --spec <spec.json> [--out <html파일>]
@@ -19,7 +18,6 @@ import { fileURLToPath } from 'url';
  */
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const require = createRequire(import.meta.url);
 
 const args: Record<string, string | true> = {};
 for (let i = 2; i < process.argv.length; i++) {
@@ -55,31 +53,18 @@ const outFile =
   args.out && args.out !== true ? expandHome(String(args.out)) : path.join(outDir, `${name}.html`);
 fs.mkdirSync(path.dirname(outFile), { recursive: true });
 
-// 소비 프로젝트에서 artifact-renderer/React 해석 — CLI 실행 위치(cwd) 기준
-const resolveDir = process.cwd();
-
-// 1) 렌더러 번들 (esbuild)
-const entry = `
-import { createRoot } from 'react-dom/client';
-import { ArtifactSpecRenderer } from 'artifact-renderer';
-const data = document.getElementById('spec-data');
-const spec = JSON.parse(data ? data.textContent : '{}');
-createRoot(document.getElementById('root')).render(<ArtifactSpecRenderer spec={spec} />);
-`;
+// 1) 렌더러 번들 — 패키지 빌드 시 사전 생성된 dist/renderer-bundle.js를 인라인.
+//    cwd에서 react/@json-render를 해석하지 않는다 (무의존 기준선).
+const bundleFile = path.join(pkgRoot, 'dist', 'renderer-bundle.js');
+if (!fs.existsSync(bundleFile)) {
+  console.error(
+    `오류: ${bundleFile} 이(가) 없습니다. 패키지 빌드 산출물이 손상되었는지 확인하세요.`
+  );
+  process.exit(1);
+}
+const bundleJs = fs.readFileSync(bundleFile, 'utf8');
 
 async function main() {
-  const result = await build({
-    stdin: { contents: entry, resolveDir, loader: 'tsx' },
-    bundle: true,
-    minify: true,
-    format: 'iife',
-    jsx: 'automatic',
-    define: { 'process.env.NODE_ENV': '"production"' },
-    write: false,
-    logLevel: 'silent',
-  });
-  const bundleJs = result.outputFiles[0].text;
-
   // 2) tailwind CSS — 패키지 빌드 시 사전 생성된 styles.css를 인라인.
   //    소비 프로젝트에 tailwind가 없어도 동작한다 (무의존 기준선).
   const cssFile = path.join(pkgRoot, 'dist', 'styles.css');
