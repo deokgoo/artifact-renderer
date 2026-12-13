@@ -1,5 +1,7 @@
 # artifact-renderer
 
+**English** | [한국어](README.ko.md)
+
 Render declarative JSON specs into React UI (via [json-render](https://json-render.dev)) and build them into single-file static HTML pages. Ships with OpenCode agent skills so an AI agent can author artifacts end-to-end.
 
 **One repo, everything included:** the renderer library, the `artifact-build` CLI (zero runtime dependencies, React pre-bundled), and the agent skills.

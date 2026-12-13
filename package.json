@@ -34,6 +34,7 @@
     "dist",
     "skills",
     "README.md",
+    "README.ko.md",
     "LICENSE"
   ],
   "sideEffects": false,
