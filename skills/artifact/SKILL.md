@@ -73,6 +73,8 @@ spec으로 표현 불가한 구간(자유 레이아웃, canvas/애니메이션, 
 ```
 
 - iframe은 `sandbox="allow-scripts"`(allow-same-origin 제외)로 렌더된다 — 보안상 부모 origin 접근 불가.
+- **file:// 프로토콜에서는 sandbox iframe이 생성되지 않는다**(브라우저 보안 제한) — 렌더러가
+  자동으로 인라인 폴백(스크립트 미실행)으로 전환한다. 스크립트 동작까지 확인하려면 http(s)로 서빙한다.
 - **부모 tailwind 토큰이 상속되지 않는다** — html 내부에서 `<style>`로 스타일을 자체 정의한다.
 - 무게 최소화: vanilla JS/CSS 우선, 외부 의존성은 CDN만, 인라인 `<style>`/`<script>` 허용.
 - html만 있는 아티팩트도 root를 HtmlEmbed로 한 spec으로 작성한다.
