@@ -751,6 +751,9 @@ test('빌드 출력 html에 spec 인라인', (t) => {
 });
 
 // ── 패키지 메타데이터 (0.1.6 정리 항목 회귀) ──────────────────────────────
+// 파일 내용을 직접 읽어 검사하는 의도적 가드다. package.json/lockfile/CI 구성을
+// 바꾸면 이 테스트들도 같이 고쳐야 한다 — "설정이 되돌아가면 테스트가 실패"하는
+// 것이 목적이므로, 실패 시 위 파일의 현재 구성이 의도인지 먼저 확인할 것.
 const readPkg = (name) =>
   JSON.parse(fs.readFileSync(new URL(`../${name}`, import.meta.url), 'utf8'));
 
