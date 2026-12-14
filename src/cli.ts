@@ -34,13 +34,25 @@ const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
 const args: Record<string, string | true> = {};
 for (let i = 2; i < process.argv.length; i++) {
-  if (process.argv[i].startsWith('--')) {
-    args[process.argv[i].slice(2)] =
-      process.argv[i + 1] && !process.argv[i + 1].startsWith('--') ? process.argv[++i] : true;
+  const m = process.argv[i].match(/^--?(.+)$/);
+  if (m) {
+    args[m[1]] =
+      process.argv[i + 1] && !process.argv[i + 1].startsWith('-') ? process.argv[++i] : true;
   }
 }
 
 const verbose = Boolean(args.verbose);
+
+// ── 버전: --version / -V면 package.json 버전을 출력하고 종료 ──────────────
+if (args.version || args.V) {
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.join(pkgRoot, 'package.json'), 'utf8'));
+    console.log(pkg.version);
+  } catch {
+    console.log('unknown');
+  }
+  process.exit(0);
+}
 
 // ── 도움말: --help / -h면 사용법 출력 후 종료 ────────────────────────────
 if (args.help || args.h) {
@@ -57,6 +69,7 @@ if (args.help || args.h) {
   --validate       빌드 없이 spec 검증만 수행한다 (CI/lint용). 종료 코드로 결과 반환.
   --verbose        단계별 소요 시간을 출력한다.
   --help, -h       이 도움말을 출력한다.
+  --version, -V    package.json 버전을 출력한다.
 
 검증 범위 (빌드 성공 = 구조적 오류 없음):
   JSON 문법, 구조 검증(root/children 참조), 스키마 검증(컴포넌트별 props 타입).

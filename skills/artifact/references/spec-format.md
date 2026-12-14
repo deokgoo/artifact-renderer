@@ -37,7 +37,7 @@ duck-blog는 이 패키지를 의존성으로 사용한다.
 
 | 컴포넌트 | props | 비고 |
 |---|---|---|
-| Stack | direction(v/h, 기본 v), gap(0–64, 기본 12), align, justify, wrap, padding | slot 있음. 모든 레이아웃의 기본 |
+| Stack | direction(vertical/horizontal, 기본 vertical), gap(0–64, 기본 12), align, justify, wrap, padding | slot 있음. 모든 레이아웃의 기본 |
 | Card | title?, subtitle? | slot 있음 |
 | Text | content(필수), variant(h1/h2/h3/body/caption/muted/code, 기본 body) | code는 pre 블록(줄바꿈 보존) |
 | Button | label(필수), variant(primary/secondary/ghost/danger), size(sm/md), disabled | press에 액션 바인딩 |
