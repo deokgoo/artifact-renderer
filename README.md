@@ -64,7 +64,7 @@ See `--help` for options. Output is a single HTML file with everything inlined.
 
 ## CLI details
 
-- **Zero runtime dependencies (CLI only).** The React renderer is pre-bundled into the CLI at package build time and inlined into the output HTML. Only Node built-ins (`fs`, `path`, `os`, `url`) are used at runtime. The library entry point (`import ... from 'artifact-renderer'`) still declares `react`, `@json-render/core`, `@json-render/react`, and `zod` as peer dependencies.
+- **Zero runtime dependencies (CLI only).** The React renderer is pre-bundled into the CLI at package build time and inlined into the output HTML. Only Node built-ins (`fs`, `path`, `os`, `url`) are used at runtime. The library entry point (`import ... from 'artifact-renderer'`) declares `react`, `@json-render/core`, `@json-render/react`, and `zod` as *optional* peer dependencies — install them only when using the library form; the CLI never needs them.
 - **Mermaid is loaded from CDN** (`mermaid@11.12.0` via jsdelivr) only when a spec actually contains a Mermaid component. Artifacts without Mermaid are fully offline.
 - **HtmlEmbed** lets a spec embed raw HTML in a sandboxed iframe (`srcdoc`, `allow-scripts` only), with automatic height sync.
 
@@ -189,12 +189,24 @@ npm link             # or: npm install -g . — try the CLI locally
 
 The CLI inlines `dist/renderer-bundle.js` and `dist/styles.css` into its HTML output, escaping `</script` / `</style` literals so inlining can't break the page.
 
+### Version bump
+
+Never edit `package.json` / `package-lock.json` versions by hand — that is how the 0.1.5 lockfile drift (root still at 0.1.4) happened. Use npm so both files stay in sync:
+
+```bash
+npm version patch   # or minor / major — updates package.json + package-lock.json, creates a git tag
+npm publish
+git push --follow-tags
+```
+
 ## Peer dependencies (library form only)
+
+All peer dependencies are optional (`peerDependenciesMeta.optional: true`) — package managers do not install them automatically, and the CLI works without any of them. Install what you need when using the library form:
 
 - `react` >= 18
 - `@json-render/core`, `@json-render/react` >= 0.23
 - `zod` >= 3
-- `chart.js` (optional — only when using Chart components; Mermaid is CDN-loaded)
+- `chart.js` (only when using Chart components; Mermaid is CDN-loaded)
 
 ## License
 

@@ -64,7 +64,7 @@ open preview.html
 
 ## CLI 상세
 
-- **런타임 의존성 0 (CLI 한정).** React 렌더러는 패키지 빌드 시점에 CLI에 사전 번들되고 출력 HTML에 인라인됩니다. 런타임에는 Node 내장 모듈(`fs`, `path`, `os`, `url`)만 사용합니다. 라이브러리 진입점(`import ... from 'artifact-renderer'`)은 `react`, `@json-render/core`, `@json-render/react`, `zod`를 peer dependency로 선언합니다.
+- **런타임 의존성 0 (CLI 한정).** React 렌더러는 패키지 빌드 시점에 CLI에 사전 번들되고 출력 HTML에 인라인됩니다. 런타임에는 Node 내장 모듈(`fs`, `path`, `os`, `url`)만 사용합니다. 라이브러리 진입점(`import ... from 'artifact-renderer'`)은 `react`, `@json-render/core`, `@json-render/react`, `zod`를 선택(optional) peer dependency로 선언합니다 — 라이브러리 형태를 쓸 때만 설치하면 되고, CLI는 이를 전혀 요구하지 않습니다.
 - **Mermaid는 CDN에서 로드**됩니다(`mermaid@11.12.0`, jsdelivr 경유) — spec에 실제로 Mermaid 컴포넌트가 있을 때만. Mermaid 없는 아티팩트는 완전 오프라인.
 - **HtmlEmbed**는 spec이 샌드박스 iframe(`srcdoc`, `allow-scripts` 전용)에 원시 HTML을 삽입할 수 있게 하며, 높이 자동 동기화를 지원합니다.
 
@@ -189,12 +189,24 @@ npm link             # 또는: npm install -g . — CLI를 로컬에서 체험
 
 CLI는 `dist/renderer-bundle.js`와 `dist/styles.css`를 HTML 출력에 인라인하며, `</script` / `</style` 리터럴을 이스케이프 처리해 인라인이 페이지를 깨뜨리는 일이 없도록 합니다.
 
+### 버전 업
+
+`package.json` / `package-lock.json`의 버전을 손으로 수정하지 않는다 — 0.1.5에서 lockfile 루트 버전이 0.1.4에 머무는 어긋남이 이렇게 발생했다. 두 파일이 함께 동기화되는 npm 명령을 사용한다:
+
+```bash
+npm version patch   # 또는 minor / major — package.json + package-lock.json 갱신, git 태그 생성
+npm publish
+git push --follow-tags
+```
+
 ## peer 의존성 (라이브러리 형태만 해당)
+
+모든 peer 의존성은 선택(optional)입니다(`peerDependenciesMeta.optional: true`) — 패키지 매니저가 자동 설치하지 않으며, CLI는 peer 의존성 없이도 동작합니다. 라이브러리 형태를 쓸 때 필요한 것만 설치하세요:
 
 - `react` >= 18
 - `@json-render/core`, `@json-render/react` >= 0.23
 - `zod` >= 3
-- `chart.js` (선택 — Chart 컴포넌트 사용 시에만; Mermaid는 CDN 로드)
+- `chart.js` (Chart 컴포넌트 사용 시에만; Mermaid는 CDN 로드)
 
 ## 라이선스
 
