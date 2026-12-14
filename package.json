@@ -42,8 +42,13 @@
   "scripts": {
     "build": "tsup && npm run build:styles",
     "build:styles": "tailwindcss -c tailwind.config.cjs -i styles.input.css -o dist/styles.css --minify",
+    "pretest": "npm run build",
+    "test": "node --test test/*.test.mjs",
     "prepare": "npm run build",
     "prepublishOnly": "npm run build"
+  },
+  "engines": {
+    "node": ">=20"
   },
   "peerDependencies": {
     "@json-render/core": ">=0.23.0",
