@@ -42,12 +42,9 @@ The skills ship inside the npm package:
 
 ```bash
 cp -R "$(npm root -g)/artifact-renderer/skills/artifact" ~/.config/opencode/skill/
-# optional, only if you want online publishing:
-cp -R "$(npm root -g)/artifact-renderer/skills/artifact-publish" ~/.config/opencode/skill/
 ```
 
 - `skills/artifact` — authoring workflow (spec → local static HTML). Local-only, self-contained.
-- `skills/artifact-publish` — optional publishing adapter (see [Publishing](#publishing-optional)). Skip it if you don't need online sharing.
 
 After copying, restart OpenCode (or reload skills). Then just ask the agent: *"make an artifact about X"*.
 
@@ -128,7 +125,7 @@ If a request exceeds the catalog, the intended path is to extend the catalog (ad
 
 ## Publishing (optional)
 
-Local static HTML is the default and complete output. Publishing is a separate, opt-in step handled by the `artifact-publish` skill, which is an **adapter**: the default adapter posts the spec to a Firestore-backed server (duckblog.dev), but the skill documents how to swap in a different backend (another Firestore project, a git registry, static hosting, …). If you don't install `skills/artifact-publish`, nothing about the local workflow changes.
+Local static HTML is the default and complete output. Publishing is a separate, opt-in step handled by your own `artifact-publish` adapter skill (not shipped with this package): it posts the spec to a backend of your choice (a Firestore-backed server, a git registry, static hosting, …). If you don't set up a publishing adapter, nothing about the local workflow changes.
 
 ### Publish policy
 
@@ -152,7 +149,6 @@ The policy is enforced at the agent-skill level (the `artifact` skill reads it a
 ```
 skills/
   artifact/          # authoring skill (steps: spec → local HTML)
-  artifact-publish/  # optional publishing adapter skill
 src/
   index.ts           # library entry (ArtifactSpecRenderer, artifactCatalog)
   cli.ts             # artifact-build CLI

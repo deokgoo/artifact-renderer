@@ -42,12 +42,9 @@ CLI는 그 외 어떤 것도 필요로 하지 않습니다 — 프로젝트도, 
 
 ```bash
 cp -R "$(npm root -g)/artifact-renderer/skills/artifact" ~/.config/opencode/skill/
-# 선택 사항, 온라인 발행이 필요할 때만:
-cp -R "$(npm root -g)/artifact-renderer/skills/artifact-publish" ~/.config/opencode/skill/
 ```
 
 - `skills/artifact` — 작성 워크플로(spec → 로컬 정적 HTML). 로컬 전용, 자체 완결.
-- `skills/artifact-publish` — 선택적 발행 어댑터([발행](#발행-선택사항) 참고). 온라인 공유가 필요 없다면 생략하세요.
 
 복사 후 OpenCode를 재시작(또는 스킬 리로드)하세요. 그다음 에이전트에게 *"X에 대한 아티팩트 만들어줘"*라고만 말하면 됩니다.
 
@@ -128,7 +125,7 @@ props는 export된 `artifactCatalog`에 zod 스키마로 정의되어 있으므�
 
 ## 발행 (선택사항)
 
-로컬 정적 HTML이 기본이자 완전한 출력입니다. 발행은 별도의 옵트인 단계로 `artifact-publish` 스킬이 담당하며, 이는 **어댑터**입니다: 기본 어댑터는 spec을 Firestore 기반 서버(duckblog.dev)에 전송하지만, 스킬은 다른 백엔드(다른 Firestore 프로젝트, git 레지스트리, 정적 호스팅 등)로 교체하는 방법도 문서화합니다. `skills/artifact-publish`를 설치하지 않아도 로컬 워크플로는 전혀 달라지지 않습니다.
+로컬 정적 HTML이 기본이자 완전한 출력입니다. 발행은 별도의 옵트인 단계로 본인이 직접 만든 `artifact-publish` 어댑터 스킬이 담당합니다(이 패키지에 포함되지 않음): spec을 원하는 백엔드(Firestore 기반 서버, git 레지스트리, 정적 호스팅 등)에 전송합니다. 발행 어댑터를 설정하지 않아도 로컬 워크플로는 전혀 달라지지 않습니다.
 
 ### 발행 정책
 
@@ -152,7 +149,6 @@ props는 export된 `artifactCatalog`에 zod 스키마로 정의되어 있으므�
 ```
 skills/
   artifact/          # 작성 스킬 (단계: spec → 로컬 HTML)
-  artifact-publish/  # 선택적 발행 어댑터 스킬
 src/
   index.ts           # 라이브러리 진입점 (ArtifactSpecRenderer, artifactCatalog)
   cli.ts             # artifact-build CLI
