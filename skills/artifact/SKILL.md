@@ -145,6 +145,19 @@ URL을 보고해야 작업이 완결된다.
 사용자에게 현재 설정을 한 줄로 알린다. `artifact-publish` 스킬이 설치되어 있지 않거나
 config에 `cli`가 없으면 `"required"`일 때 `publish-init` 스킬(발행 설정 위저드)을 먼저 실행한다.
 
+정책 값은 아래처럼 **안전하게** 읽는다 — 파일 없음/파싱 실패/잘못된 값이 스택 트레이스 없이
+`optional`로 수렴해야 한다:
+
+```bash
+PUBLISH="$(node -e '
+  const fs = require("fs");
+  try {
+    const cfg = JSON.parse(fs.readFileSync(process.env.HOME + "/.config/artifact/config.json", "utf8"));
+    process.stdout.write(["optional", "required", "never"].includes(cfg.publish) ? cfg.publish : "optional");
+  } catch { process.stdout.write("optional"); }
+')"
+```
+
 ## 발행 전 체크리스트
 
 `references/design-guidelines.md` 하단의 체크리스트를 통과한다. 핵심:
