@@ -4,21 +4,38 @@ import { schema } from '@json-render/react/schema';
 import { z } from 'zod';
 
 /**
- * $bindState 바인딩 표현식 또는 리터럴 값.
- * 객체 형태는 { "$bindState": "/경로" } 표현식만 허용한다 (오타·임의 객체 방지).
+ * $bindState 바인딩 표현식.
+ * 키가 $bindState 하나뿐인 객체만 허용한다 (추가 키 거부).
+ * 경로는 "/"로 시작하는 비어 있지 않은 JSON Pointer여야 한다.
  */
-const bindable = z.unknown().refine(
-  (v) => {
-    if (v === null || typeof v !== 'object' || Array.isArray(v)) return true;
-    return typeof (v as Record<string, unknown>).$bindState === 'string';
-  },
-  { message: '$bindState 표현식이거나 리터럴 값이어야 한다 (객체는 { "$bindState": "/경로" } 형태)' }
-);
+const bindExpr = z
+  .object({
+    $bindState: z.string().refine(
+      (p) => p.startsWith('/') && p.length > 1,
+      { message: '$bindState 경로는 "/"로 시작하는 비어 있지 않은 경로여야 한다 (예: "/name")' }
+    ),
+  })
+  .strict();
 
-/** 위험한 스킴 차단 (XSS 벡터). */
+/**
+ * href 허용목록 (화이트리스트).
+ * 탭/개행/제어문자가 포함되면 스킴 판정 전에 거부한다 —
+ * "java\tscript:" 같은 정규식 우회를 차단한다.
+ * 허용: http:, https:, mailto:, tel:, 상대경로(/, ./, ../), 앵커(#), 쿼리(?)
+ * 거부: javascript:, data:, vbscript:, file:, blob: 등 그 외 모든 스킴.
+ */
 const safeHref = z.string().refine(
-  (h) => !/^\s*(javascript|data|vbscript):/i.test(h),
-  { message: 'javascript:/data:/vbscript: 스킴 href는 허용하지 않는다' }
+  (h) => {
+    if (/[\u0000-\u001f\u007f]/.test(h)) return false;
+    const t = h.trim();
+    if (/^(https?:|mailto:|tel:)/i.test(t)) return true;
+    if (/^[#/?]/.test(t) || t.startsWith('./') || t.startsWith('../')) return true;
+    return false;
+  },
+  {
+    message:
+      'href는 http:/https:/mailto:/tel:, 상대경로(/, ./, ../), 앵커(#), 쿼리(?)만 허용한다 (javascript:/data: 등 거부, 제어문자 포함 불가)',
+  }
 );
 
 /**
@@ -86,7 +103,7 @@ export const artifactCatalog = defineCatalog(schema, {
         .object({
           label: z.string().optional(),
           placeholder: z.string().optional(),
-          value: bindable.describe('$bindState 표현식 사용'),
+          value: z.union([z.string(), z.number(), bindExpr]).describe('문자열/수치 리터럴 또는 $bindState 표현식'),
           type: z.enum(['text', 'number', 'email', 'url', 'date']).default('text'),
         })
         .strict(),
@@ -97,7 +114,7 @@ export const artifactCatalog = defineCatalog(schema, {
         .object({
           label: z.string().optional(),
           placeholder: z.string().optional(),
-          value: bindable.describe('$bindState 표현식 사용'),
+          value: z.union([z.string(), z.number(), bindExpr]).describe('문자열/수치 리터럴 또는 $bindState 표현식'),
           rows: z.number().int().min(2).max(20).default(4),
         })
         .strict(),
@@ -107,12 +124,12 @@ export const artifactCatalog = defineCatalog(schema, {
       props: z
         .object({
           label: z.string().optional(),
-          value: bindable.describe('$bindState 표현식 사용'),
+          value: z.union([z.string(), bindExpr]).describe('문자열 리터럴 또는 $bindState 표현식'),
           options: z
             .array(
               z.union([
                 z.string(),
-                z.object({ label: z.string(), value: z.string() }),
+                z.object({ label: z.string(), value: z.string() }).strict(),
               ])
             )
             .describe('문자열 배열 또는 {label,value} 배열'),
@@ -124,7 +141,7 @@ export const artifactCatalog = defineCatalog(schema, {
       props: z
         .object({
           label: z.string(),
-          checked: bindable.describe('$bindState 표현식 사용'),
+          checked: z.union([z.boolean(), bindExpr]).describe('boolean 리터럴 또는 $bindState 표현식'),
         })
         .strict(),
     },
@@ -243,7 +260,7 @@ export const artifactCatalog = defineCatalog(schema, {
               label: z.string().describe('시리즈 이름(범례)'),
               data: z.array(z.number()).describe('labels와 같은 길이의 수치 배열'),
               color: z.string().optional().describe('CSS 색상 (예: "#2563eb"). 없으면 기본 팔레트'),
-            })
+            }).strict()
           ),
           horizontal: z.boolean().default(false).describe('bar 전용: 가로 막대'),
           colorByValue: z

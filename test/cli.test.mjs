@@ -1,0 +1,497 @@
+#!/usr/bin/env node
+/**
+ * artifact-build CLI 회귀 테스트 스위트.
+ *
+ * 실행: npm test  (먼저 npm run build로 dist/cli.js 생성 필요)
+ * 방식: 임시 디렉터리에 픽스처 spec을 생성하고 dist/cli.js를 서브프로세스로
+ * 실행해 종료 코드와 stderr로 판정한다. 모든 픽스처는 after 훅에서 제거된다.
+ */
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const CLI = fileURLToPath(new URL('../dist/cli.js', import.meta.url));
+if (!fs.existsSync(CLI)) {
+  throw new Error('dist/cli.js가 없습니다. `npm run build`를 먼저 실행하세요.');
+}
+
+let tmp;
+let specCounter = 0;
+
+function run(args, cwd) {
+  try {
+    const out = execFileSync('node', [CLI, ...args], {
+      cwd: cwd ?? tmp,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    return { code: 0, out, err: '' };
+  } catch (e) {
+    return { code: e.status ?? 1, out: e.stdout ?? '', err: e.stderr ?? '' };
+  }
+}
+
+function writeSpec(spec) {
+  const dir = path.join(tmp, `case-${++specCounter}`);
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, 'spec.json');
+  fs.writeFileSync(file, JSON.stringify(spec));
+  return file;
+}
+
+/** 검증 실패 케이스: exit != 0 이고 stderr에 needle이 있어야 한다. */
+function expectFail(label, spec, needle) {
+  test(label, () => {
+    const r = run(['--spec', writeSpec(spec), '--validate']);
+    assert.notEqual(r.code, 0, `${label}: exit 0이 나오면 안 됨\nstderr: ${r.err}`);
+    assert.ok(r.err.includes(needle), `${label}: stderr에 "${needle}"가 없음\nstderr: ${r.err}`);
+  });
+}
+
+/** 검증 통과 케이스: exit 0. */
+function expectPass(label, spec) {
+  test(label, () => {
+    const r = run(['--spec', writeSpec(spec), '--validate']);
+    assert.equal(r.code, 0, `${label}: exit != 0\nstderr: ${r.err}`);
+  });
+}
+
+const el = (type, props, children) => ({ type, props, ...(children ? { children } : {}) });
+
+before(() => {
+  tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'artifact-test-'));
+});
+
+after(() => {
+  fs.rmSync(tmp, { recursive: true, force: true });
+});
+
+// ── 검증 실패: 그래프/구조 ───────────────────────────────────────────────
+expectFail(
+  '미지 컴포넌트 type 거부',
+  { root: 'a', elements: { a: el('Widget', {}) } },
+  '알 수 없는 컴포넌트 type'
+);
+
+expectFail(
+  '순환 참조 거부 (a -> b -> a)',
+  {
+    root: 'a',
+    elements: {
+      a: el('Stack', {}, ['b']),
+      b: el('Stack', {}, ['a']),
+    },
+  },
+  '순환 참조'
+);
+
+expectFail(
+  '고아 요소 거부 (root에서 도달 불가)',
+  {
+    root: 'a',
+    elements: {
+      a: el('Text', { content: 'hi' }),
+      orphan: el('Badge', { label: 'x' }),
+    },
+  },
+  '고아 요소'
+);
+
+expectFail(
+  '리프 컴포넌트에 children 거부',
+  {
+    root: 'a',
+    elements: {
+      a: el('Text', { content: 'hi' }, ['b']),
+      b: el('Text', { content: 'yo' }),
+    },
+  },
+  '리프 컴포넌트'
+);
+
+// ── 검증 실패: 필드 허용목록 ─────────────────────────────────────────────
+expectFail(
+  'spec 최상위 알 수 없는 필드 거부',
+  { root: 'a', elements: { a: el('Text', { content: 'hi' }) }, meta: { x: 1 } },
+  '알 수 없는 필드'
+);
+
+expectFail(
+  'element 알 수 없는 필드 거부 (오타 styel)',
+  { root: 'a', elements: { a: { type: 'Text', props: { content: 'hi' }, styel: {} } } },
+  'styel'
+);
+
+expectFail(
+  'state가 문자열이면 거부',
+  { root: 'a', elements: { a: el('Text', { content: 'hi' }) }, state: 'oops' },
+  'state는 객체'
+);
+
+expectFail(
+  'state가 배열이면 거부',
+  { root: 'a', elements: { a: el('Text', { content: 'hi' }) }, state: [] },
+  'state는 객체'
+);
+
+// ── 검증 실패: props 스키마 ──────────────────────────────────────────────
+expectFail(
+  'props 오타 키 거부 (varient)',
+  { root: 'a', elements: { a: el('Button', { label: 'ok', varient: 'primary' }) } },
+  'varient'
+);
+
+expectFail(
+  'ProgressBar value > max 거부',
+  { root: 'a', elements: { a: el('ProgressBar', { value: 150, max: 100 }) } },
+  'max'
+);
+
+expectFail(
+  'DataTable 행 길이 불일치 거부',
+  {
+    root: 'a',
+    elements: {
+      a: el('DataTable', { columns: ['x', 'y'], rows: [['1', '2', '3']] }),
+    },
+  },
+  'columns'
+);
+
+expectFail(
+  'Chart series/labels 길이 불일치 거부',
+  {
+    root: 'a',
+    elements: {
+      a: el('Chart', { labels: ['a', 'b'], series: [{ label: 's', data: [1] }] }),
+    },
+  },
+  'labels'
+);
+
+expectFail(
+  'Chart series에 알 수 없는 키 거부 (strict)',
+  {
+    root: 'a',
+    elements: {
+      a: el('Chart', { labels: ['a'], series: [{ label: 's', data: [1], colr: 'red' }] }),
+    },
+  },
+  'colr'
+);
+
+expectFail(
+  'Select options 항목에 알 수 없는 키 거부 (strict)',
+  {
+    root: 'a',
+    elements: {
+      a: el('Select', { value: 'x', options: [{ label: 'a', value: 'a', extra: 1 }] }),
+    },
+  },
+  'extra'
+);
+
+// ── 검증 실패: safeHref 허용목록 ─────────────────────────────────────────
+const hrefFail = (href, needle = 'href') =>
+  expectFail(
+    `위험 href 거부: ${JSON.stringify(href)}`,
+    { root: 'a', elements: { a: el('LinkButton', { href, label: 'x' }) } },
+    needle
+  );
+
+hrefFail('javascript:alert(1)');
+hrefFail('data:text/html,<script>alert(1)</script>');
+hrefFail('vbscript:msgbox(1)');
+hrefFail('file:///etc/passwd');
+hrefFail('blob:https://example.com/x');
+hrefFail('java\tscript:alert(1)', 'href'); // 탭으로 스킴 우회 시도
+hrefFail('java\nscript:alert(1)', 'href'); // 개행으로 스킴 우회 시도
+hrefFail(' javascript:alert(1)'); // 선행 공백 우회 시도
+
+// ── 검증 실패: $bindState 표현식 규칙 ────────────────────────────────────
+expectFail(
+  '$bindState 아닌 임의 객체 거부',
+  { root: 'a', elements: { a: el('TextInput', { value: { foo: 'bar' } }) } },
+  '$bindState' // describeIssue가 union 실패 메시지에 $bindState 허용 형태를 안내함
+);
+
+expectFail(
+  '$bindState에 추가 키가 있으면 거부',
+  {
+    root: 'a',
+    elements: {
+      a: el('TextInput', { value: { $bindState: '/name', extra: 1 } }),
+    },
+  },
+  'extra'
+);
+
+expectFail(
+  '$bindState 빈 경로 거부 ("/"만)',
+  { root: 'a', elements: { a: el('TextInput', { value: { $bindState: '/' } }) } },
+  '$bindState'
+);
+
+expectFail(
+  '$bindState 선행 슬래시 없는 경로 거부',
+  { root: 'a', elements: { a: el('TextInput', { value: { $bindState: 'name' } }) } },
+  '$bindState'
+);
+
+// ── 검증 실패: 컴포넌트별 리터럴 타입 ────────────────────────────────────
+expectFail(
+  'Checkbox checked에 문자열 거부 (boolean만 허용)',
+  { root: 'a', elements: { a: el('Checkbox', { label: 'x', checked: 'yes' }) } },
+  'checked'
+);
+
+expectFail(
+  'TextInput value에 boolean 거부 (string|number만 허용)',
+  { root: 'a', elements: { a: el('TextInput', { value: true }) } },
+  'value'
+);
+
+expectFail(
+  'Select value에 number 거부 (string만 허용)',
+  { root: 'a', elements: { a: el('Select', { value: 123, options: ['a'] }) } },
+  'value'
+);
+
+// ── 검증 실패: 깊은 중첩 ────────────────────────────────────────────────
+test('깊은 중첩(600단계)은 깊이 초과로 거부 — 스택 오버플로 없음', () => {
+  const elements = {};
+  for (let i = 0; i < 600; i++) {
+    elements[`n${i}`] = el('Stack', { direction: 'vertical' }, i < 599 ? [`n${i + 1}`] : []);
+  }
+  const r = run(['--spec', writeSpec({ root: 'n0', elements }), '--validate']);
+  assert.notEqual(r.code, 0);
+  assert.ok(r.err.includes('깊이'), `stderr에 "깊이"가 없음:\n${r.err}`);
+  assert.ok(!r.err.includes('Maximum call stack'), '스택 오버플로가 새면 안 됨');
+});
+
+// ── 검증 통과 케이스 ─────────────────────────────────────────────────────
+const validSpec = {
+  root: 'root',
+  elements: {
+    root: el('Stack', { direction: 'vertical', gap: 16 }, ['card', 'chart', 'table']),
+    card: el('Card', { title: '제목' }, ['text', 'btn']),
+    text: el('Text', { content: '본문', variant: 'body' }),
+    btn: el('Button', { label: '누르기' }),
+    chart: el('Chart', {
+      labels: ['1월', '2월'],
+      series: [{ label: '매출', data: [10, 20] }],
+    }),
+    table: el('DataTable', { columns: ['a', 'b'], rows: [['1', '2']] }),
+  },
+};
+
+expectPass('유효 spec 통과', validSpec);
+
+expectPass(
+  '$bindState 바인딩 통과 (TextInput/Checkbox/Select)',
+  {
+    root: 'r',
+    elements: {
+      r: el('Stack', {}, ['ti', 'cb', 'sl']),
+      ti: el('TextInput', { value: { $bindState: '/name' } }),
+      cb: el('Checkbox', { label: '동의', checked: { $bindState: '/agree' } }),
+      sl: el('Select', { value: { $bindState: '/choice' }, options: [{ label: '가', value: 'a' }] }),
+    },
+    state: { name: '', agree: false, choice: 'a' },
+  }
+);
+
+for (const href of [
+  'https://example.com',
+  'http://example.com',
+  'mailto:a@b.com',
+  'tel:+8221234567',
+  '/relative/path',
+  './rel',
+  '../up',
+  '#anchor',
+  '?query=1',
+]) {
+  expectPass(
+    `허용 href 통과: ${href}`,
+    { root: 'a', elements: { a: el('LinkButton', { href, label: 'x' }) } }
+  );
+}
+
+expectPass(
+  'element 실스키마 필드(on/visible/repeat/watch/slots) 허용',
+  {
+    root: 'r',
+    elements: {
+      r: {
+        type: 'Stack',
+        props: { direction: 'vertical' },
+        children: ['t'],
+        visible: true,
+        on: { click: 'noop' },
+      },
+      t: { type: 'Text', props: { content: 'hi' }, children: [], watch: ['/x'] },
+    },
+  }
+);
+
+// ── CLI 파서 ─────────────────────────────────────────────────────────────
+test('알 수 없는 플래그 --foo 거부', () => {
+  const r = run(['--foo']);
+  assert.notEqual(r.code, 0);
+  assert.ok(r.err.includes('--foo'));
+});
+
+test('알 수 없는 짧은 플래그 -x 거부', () => {
+  const r = run(['-x']);
+  assert.notEqual(r.code, 0);
+});
+
+test('single-dash -spec은 --spec 힌트와 함께 거부', () => {
+  const file = writeSpec(validSpec);
+  const r = run(['-spec', file]);
+  assert.notEqual(r.code, 0);
+  assert.ok(r.err.includes('--spec'));
+});
+
+test('--spec=값 형태 동작', () => {
+  const file = writeSpec(validSpec);
+  const r = run([`--spec=${file}`, '--validate']);
+  assert.equal(r.code, 0, r.err);
+});
+
+test('값 플래그에 값 누락 시 거부', () => {
+  const r = run(['--out']);
+  assert.notEqual(r.code, 0);
+  assert.ok(r.err.includes('값이 필요'));
+});
+
+test('--spec + --dir 동시 사용 거부', () => {
+  const file = writeSpec(validSpec);
+  const r = run(['--spec', file, '--dir', tmp]);
+  assert.notEqual(r.code, 0);
+  assert.ok(r.err.includes('동시'));
+});
+
+test('결합 짧은 플래그 -hV 파싱', () => {
+  const r = run(['-hV']);
+  assert.equal(r.code, 0, r.err);
+  assert.match(r.out, /^\d+\.\d+\.\d+/);
+});
+
+test('위치 인자 거부', () => {
+  const r = run(['positional']);
+  assert.notEqual(r.code, 0);
+  assert.ok(r.err.includes('위치 인자'));
+});
+
+test('값 플래그 중복 지정 거부 (--spec a --spec b)', () => {
+  const file = writeSpec(validSpec);
+  const r = run(['--spec', file, '--spec', file, '--validate']);
+  assert.notEqual(r.code, 0);
+  assert.ok(r.err.includes('두 번'), r.err);
+});
+
+test('불리언 플래그 중복은 허용 (--validate --validate)', () => {
+  const file = writeSpec(validSpec);
+  const r = run(['--spec', file, '--validate', '--validate']);
+  assert.equal(r.code, 0, r.err);
+});
+
+// ── 출력 안전 ────────────────────────────────────────────────────────────
+test('--out이 입력 spec과 동일 경로면 거부', () => {
+  const file = writeSpec(validSpec);
+  const r = run(['--spec', file, '--out', file, '--validate']);
+  assert.notEqual(r.code, 0);
+  assert.ok(r.err.includes('같은 경로'), r.err);
+});
+
+test('하드링크로 같은 파일이면 거부 (dev+ino 검사)', () => {
+  const file = writeSpec(validSpec);
+  const link = path.join(tmp, `hardlink-${specCounter}.json`);
+  fs.linkSync(file, link);
+  const r = run(['--spec', file, '--out', link, '--validate']);
+  assert.notEqual(r.code, 0);
+  assert.ok(r.err.includes('같은 경로'), r.err);
+});
+
+test('--out이 기존 디렉터리면 거부 — 스택 트레이스 없음', () => {
+  const file = writeSpec(validSpec);
+  const dir = path.join(tmp, 'out-is-dir');
+  fs.mkdirSync(dir, { recursive: true });
+  const r = run(['--spec', file, '--out', dir]);
+  assert.notEqual(r.code, 0);
+  assert.ok(r.err.includes('디렉터리'), r.err);
+  assert.ok(!r.err.includes('node:internal'), `스택 트레이스 누출:\n${r.err}`);
+});
+
+test('--out 상위 경로가 파일이면 거부 — 스택 트레이스 없음', () => {
+  const file = writeSpec(validSpec);
+  const blocker = path.join(tmp, 'blocker');
+  fs.writeFileSync(blocker, 'not a dir');
+  const r = run(['--spec', file, '--out', path.join(blocker, 'out.html')]);
+  assert.notEqual(r.code, 0);
+  assert.ok(r.err.includes('출력 디렉터리'), r.err);
+  assert.ok(!r.err.includes('node:internal'), `스택 트레이스 누출:\n${r.err}`);
+});
+
+test('spec.json 기본 출력명은 부모 디렉터리 이름', (t) => {
+  const previewDir = path.join(os.homedir(), 'artifacts', '_preview');
+  const before = fs.existsSync(previewDir) ? fs.readdirSync(previewDir) : [];
+  const file = writeSpec(validSpec);
+  const r = run(['--spec', file]);
+  t.after(() => {
+    const after = fs.existsSync(previewDir) ? fs.readdirSync(previewDir) : [];
+    for (const f of after.filter((f) => !before.includes(f))) {
+      fs.unlinkSync(path.join(previewDir, f));
+    }
+  });
+  assert.equal(r.code, 0, r.err);
+  const created = (fs.existsSync(previewDir) ? fs.readdirSync(previewDir) : []).filter(
+    (f) => !before.includes(f)
+  );
+  assert.ok(created.some((f) => f.endsWith('.html')), `생성된 파일 없음: ${created}`);
+});
+
+test('title에 특수문자가 html 이스케이프된다', (t) => {
+  const previewDir = path.join(os.homedir(), 'artifacts', '_preview');
+  const weirdDir = path.join(tmp, 'a<b>&"x"');
+  fs.mkdirSync(weirdDir, { recursive: true });
+  fs.writeFileSync(path.join(weirdDir, 'spec.json'), JSON.stringify(validSpec));
+  const outFile = path.join(previewDir, 'a<b>&"x".html');
+  const r = run(['--spec', path.join(weirdDir, 'spec.json')]);
+  t.after(() => {
+    if (fs.existsSync(outFile)) fs.unlinkSync(outFile);
+  });
+  assert.equal(r.code, 0, r.err);
+  assert.ok(fs.existsSync(outFile), '출력 파일이 생성되지 않음');
+  const html = fs.readFileSync(outFile, 'utf8');
+  assert.ok(html.includes('&lt;b&gt;&amp;&quot;x&quot;'), 'title 이스케이프 실패');
+  assert.ok(!html.includes('<title>아티팩트 — a<b>'), 'raw 특수문자 누출');
+});
+
+// ── 기본 동작 ────────────────────────────────────────────────────────────
+test('--version 출력', () => {
+  const r = run(['--version']);
+  assert.equal(r.code, 0);
+  assert.match(r.out.trim(), /^\d+\.\d+\.\d+/);
+});
+
+test('--help 출력', () => {
+  const r = run(['--help']);
+  assert.equal(r.code, 0);
+  assert.ok(r.out.includes('artifact-build'));
+});
+
+test('빌드 출력 html에 spec 인라인', (t) => {
+  const outFile = path.join(tmp, 'built.html');
+  const r = run(['--spec', writeSpec(validSpec), '--out', outFile]);
+  assert.equal(r.code, 0, r.err);
+  const html = fs.readFileSync(outFile, 'utf8');
+  assert.ok(html.includes('id="spec-data"'));
+  assert.ok(html.includes('제목'));
+});

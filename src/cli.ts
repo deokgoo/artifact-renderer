@@ -46,12 +46,14 @@ function fail(message: string, hint?: string): never {
 //   - 알 수 없는 플래그는 즉시 실패 (조용히 무시하지 않는다)
 //   - --key=value 형태 지원
 //   - 값이 필요한 플래그(--spec/--dir/--out)에 값이 없으면 실패
+//   - 값 플래그 중복 지정 실패 (불리언 플래그는 중복 허용 — 멱등)
 //   - 짧은 플래그는 결합 가능 (-hV 등, 문자별 해석)
 const VALUE_FLAGS = new Set(['spec', 'dir', 'out']);
 const BOOLEAN_FLAGS = new Set(['validate', 'verbose', 'help', 'version']);
 const SHORT_FLAGS: Record<string, string> = { h: 'help', V: 'version' };
 
 const args: Record<string, string | true> = {};
+const seenValueFlags = new Set<string>();
 const argv = process.argv.slice(2);
 for (let i = 0; i < argv.length; i++) {
   const raw = argv[i];
@@ -99,6 +101,12 @@ for (let i = 0; i < argv.length; i++) {
   }
 
   if (VALUE_FLAGS.has(long)) {
+    // 같은 값 플래그를 두 번 지정하면 실패 (마지막 것이 이기는 모호성 제거).
+    // 불리언 플래그는 중복을 허용한다 — 멱등이며 의도가 명확하다.
+    if (seenValueFlags.has(long)) {
+      fail(`--${long} 옵션을 두 번 지정했습니다.`, '같은 플래그는 한 번만 지정한다.');
+    }
+    seenValueFlags.add(long);
     if (inline !== undefined) {
       if (inline === '') fail(`--${long} 옵션에 값이 필요합니다.`, `예: --${long} <값>`);
       args[long] = inline;
@@ -197,10 +205,18 @@ if (!specFile || !fs.existsSync(specFile)) {
 
 // ── 출력 안전장치: --out이 입력 spec을 덮어쓰지 못하게 한다 ──────────────
 function sameFile(a: string, b: string): boolean {
+  // 하드링크: 다른 경로라도 같은 inode면 같은 파일이다
+  try {
+    const sa = fs.statSync(a);
+    const sb = fs.statSync(b);
+    if (sa.dev === sb.dev && sa.ino === sb.ino) return true;
+  } catch {
+    // 한쪽이 없으면 inode 비교 불가 — 아래 경로 비교로 진행
+  }
   try {
     return fs.realpathSync(a) === fs.realpathSync(b);
   } catch {
-    // 한쪽이 아직 없으면 realpath 실패 — 경로 문자열 비교로 대체
+    // realpath 실패 시 경로 문자열 비교로 대체
     return path.resolve(a) === path.resolve(b);
   }
 }
@@ -227,6 +243,12 @@ let spec: unknown;
 try {
   spec = JSON.parse(specRaw);
 } catch (e) {
+  if (e instanceof RangeError) {
+    fail(
+      `${specFile} JSON이 너무 깊어서 파싱할 수 없습니다.`,
+      '중첩 구조를 평탄하게 만들어 주세요.'
+    );
+  }
   const msg = e instanceof Error ? e.message : String(e);
   fail(
     `${specFile} JSON 파싱 실패: ${msg}`,
@@ -250,24 +272,49 @@ const normalized = step('normalize', () => {
 });
 const specNormalizedRaw = JSON.stringify(normalized);
 
-// ── 2단계: 구조 검증 (root/children 참조 등) ────────────────────────────
-const structural = step('validate:structural', () =>
-  validateSpec(normalized as unknown as Parameters<typeof validateSpec>[0], { checkOrphans: true })
-);
-if (!structural.valid) {
-  fail(`spec 구조 검증 실패:\n${formatSpecIssues(structural.issues)}`);
-}
-
-// ── 3단계: 카탈로그 대조 + 도달 가능성(순환/고아) + 슬롯 규칙 ───────────
-// validateSpec은 카탈로그를 모르므로 미지 type을 걸러내지 못하고,
-// checkOrphans 옵션도 실제로는 동작하지 않는다 — 여기서 직접 검사한다.
-const catalogCheck = step('validate:catalog', () => {
+// ── 2단계: 그래프/스펙 구조 검증 (반복문 기반 — 깊은 중첩도 안전) ────────
+// validateSpec(core)는 재귀 구현이라 깊은 spec에서 RangeError가 날 수 있다.
+// 따라서 깊이 제한 검사를 포함한 그래프 검사를 먼저 수행한다.
+const MAX_DEPTH = 500;
+// json-render UIElement 실스키마 필드 (core store-utils의 UIElement 인터페이스 기준)
+const SPEC_TOP_KEYS = new Set(['root', 'elements', 'state']);
+const ELEMENT_KEYS = new Set(['type', 'props', 'children', 'slots', 'visible', 'on', 'repeat', 'watch']);
+const graphCheck = step('validate:graph', () => {
   const errors: string[] = [];
+
+  // spec 최상위 알 수 없는 필드
+  for (const k of Object.keys(normalized)) {
+    if (!SPEC_TOP_KEYS.has(k)) {
+      errors.push(`  - spec 최상위에 알 수 없는 필드 "${k}" (허용: ${[...SPEC_TOP_KEYS].join(', ')})`);
+    }
+  }
+
   const elements = normalized.elements ?? {};
   const components = artifactCatalog.data.components as Record<
     string,
     { props: unknown; slots?: readonly string[] } | undefined
   >;
+
+  // element 알 수 없는 필드
+  for (const [key, el] of Object.entries(elements)) {
+    if (el && typeof el === 'object') {
+      for (const k of Object.keys(el)) {
+        if (!ELEMENT_KEYS.has(k)) {
+          errors.push(
+            `  - elements.${key}: 알 수 없는 필드 "${k}" (허용: ${[...ELEMENT_KEYS].join(', ')})`
+          );
+        }
+      }
+    }
+  }
+
+  // state는 객체여야 한다
+  if (normalized.state !== undefined) {
+    const st = normalized.state;
+    if (st === null || typeof st !== 'object' || Array.isArray(st)) {
+      errors.push('  - state는 객체여야 한다 (문자열/배열/scalar 거부)');
+    }
+  }
 
   // 미지 컴포넌트 type
   for (const [key, el] of Object.entries(elements)) {
@@ -279,50 +326,85 @@ const catalogCheck = step('validate:catalog', () => {
     }
   }
 
-  // root 기준 DFS: 순환 참조 + 고아 요소 + 리프 컴포넌트 children 규칙
-  const onStack = new Set<string>();
+  // root 기준 반복문 DFS: 순환 참조 + 고아 요소 + 리프 children 규칙 + 깊이 제한
+  const root = String(normalized.root);
   const visited = new Set<string>();
-  const dfs = (key: string, trail: string[]): void => {
-    if (onStack.has(key)) {
-      errors.push(`  - 순환 참조 감지: ${[...trail, key].join(' -> ')}`);
-      return;
-    }
-    if (visited.has(key)) return;
-    onStack.add(key);
-    const el = elements[key];
-    const comp = components[String(el.type)];
+  const onPath = new Set<string>();
+  const frames: Array<{ key: string; i: number; trail: string[] }> = [{ key: root, i: 0, trail: [] }];
+  onPath.add(root);
+  let depthExceeded = false;
+  while (frames.length > 0) {
+    const f = frames[frames.length - 1];
+    const el = elements[f.key];
+    if (!el) break; // root 참조 실패는 validateSpec이 보고
     const children = Array.isArray(el.children) ? el.children : [];
+    if (f.i >= children.length) {
+      frames.pop();
+      onPath.delete(f.key);
+      visited.add(f.key);
+      continue;
+    }
+    const childKey = String(children[f.i]);
+    f.i++;
+    if (!elements[childKey]) {
+      errors.push(`  - elements.${f.key}.children 참조 실패: "${childKey}"`);
+      continue;
+    }
+    if (onPath.has(childKey)) {
+      errors.push(`  - 순환 참조 감지: ${[...f.trail, f.key, childKey].join(' -> ')}`);
+      continue;
+    }
+    if (visited.has(childKey)) continue;
+    // 리프 컴포넌트 children 규칙
+    const comp = components[String(el.type)];
     if (children.length > 0 && (!comp || !comp.slots || comp.slots.length === 0)) {
       errors.push(
-        `  - elements.${key}(${String(el.type)})는 children을 받을 수 없는 리프 컴포넌트인데 children이 있다`
+        `  - elements.${f.key}(${String(el.type)})는 children을 받을 수 없는 리프 컴포넌트인데 children이 있다`
       );
     }
-    for (const child of children) {
-      const childKey = String(child);
-      if (!elements[childKey]) {
-        errors.push(`  - elements.${key}.children 참조 실패: "${childKey}"`);
-        continue;
-      }
-      dfs(childKey, [...trail, key]);
+    if (frames.length >= MAX_DEPTH) {
+      errors.push(
+        `  - spec 깊이가 ${MAX_DEPTH}을 초과했습니다 (children 중첩이 너무 깊거나 순환 참조일 수 있음)`
+      );
+      depthExceeded = true;
+      break;
     }
-    onStack.delete(key);
-    visited.add(key);
-  };
-  const root = String(normalized.root);
-  if (elements[root]) dfs(root, []);
-  for (const key of Object.keys(elements)) {
-    if (!visited.has(key)) {
-      errors.push(`  - elements.${key}: root(${root})에서 도달할 수 없는 고아 요소`);
+    onPath.add(childKey);
+    frames.push({ key: childKey, i: 0, trail: [...f.trail, f.key] });
+  }
+  if (!depthExceeded && elements[root]) {
+    for (const key of Object.keys(elements)) {
+      if (!visited.has(key)) {
+        errors.push(`  - elements.${key}: root(${root})에서 도달할 수 없는 고아 요소`);
+      }
     }
   }
 
   return { success: errors.length === 0, errors };
 });
-if (!catalogCheck.success) {
+if (!graphCheck.success) {
   fail(
-    `spec 카탈로그/그래프 검증 실패:\n${catalogCheck.errors.join('\n')}`,
-    '컴포넌트 type이 카탈로그에 있는지, 요소 그래프가 순환 없이 root에서 도달 가능한지 확인하세요.'
+    `spec 그래프/구조 검증 실패:\n${graphCheck.errors.join('\n')}`,
+    '컴포넌트 type이 카탈로그에 있는지, 요소 그래프가 순환 없이 root에서 도달 가능한지, 필드 이름이 오타가 아닌지 확인하세요.'
   );
+}
+
+// ── 3단계: 구조 검증 (root/children 참조 등, core validateSpec) ──────────
+const structural = step('validate:structural', () => {
+  try {
+    return validateSpec(normalized as unknown as Parameters<typeof validateSpec>[0], { checkOrphans: true });
+  } catch (e) {
+    if (e instanceof RangeError) {
+      fail(
+        'spec 구조가 너무 깊어서 검증할 수 없습니다.',
+        `children 중첩을 ${MAX_DEPTH} 이하로 줄여 주세요.`
+      );
+    }
+    throw e;
+  }
+});
+if (!structural.valid) {
+  fail(`spec 구조 검증 실패:\n${formatSpecIssues(structural.issues)}`);
 }
 
 // ── 4단계: 스키마 검증 (컴포넌트별 props 타입) ──────────────────────────
@@ -331,6 +413,17 @@ if (!catalogCheck.success) {
 // 직접 파싱한다. 미지 type은 3단계에서 이미 걸러졌다.
 const schemaResult = step('validate:schema', () => {
   const errors: string[] = [];
+  // zod union 실패는 "Invalid input"만 표시하므로 받은 값을 함께 보여준다
+  const describeIssue = (props: unknown, issuePath: (string | number)[], message: string): string => {
+    if (message !== 'Invalid input') return message;
+    let v: unknown = props;
+    for (const k of issuePath) {
+      v = v !== null && typeof v === 'object' ? (v as Record<string, unknown>)[k as string] : undefined;
+    }
+    const shown = JSON.stringify(v) ?? String(v);
+    const clipped = shown.length > 80 ? `${shown.slice(0, 80)}…` : shown;
+    return `Invalid input (받은 값: ${clipped}). 문자열/수치 리터럴 또는 { "$bindState": "/경로" } 표현식만 허용한다`;
+  };
   for (const [key, el] of Object.entries(normalized.elements ?? {})) {
     const comp = (artifactCatalog.data.components as Record<string, { props: unknown } | undefined>)[String(el.type)];
     if (!comp) continue; // 3단계 catalogCheck에서 이미 실패 처리됨
@@ -338,7 +431,7 @@ const schemaResult = step('validate:schema', () => {
     if (!result.success) {
       for (const issue of result.error?.issues ?? []) {
         const at = issue.path.length ? `elements.${key}.props.${issue.path.join('.')}` : `elements.${key}.props`;
-        errors.push(`  - ${at}: ${issue.message}`);
+        errors.push(`  - ${at}: ${describeIssue(el.props, issue.path, issue.message)}`);
       }
     }
   }
@@ -367,7 +460,23 @@ if (args.validate) {
 const outDir = path.join(os.homedir(), 'artifacts', '_preview');
 const outFile =
   typeof args.out === 'string' ? expandHome(args.out) : path.join(outDir, `${name}.html`);
-step('mkdir', () => fs.mkdirSync(path.dirname(outFile), { recursive: true }));
+// out이 기존 디렉터리면 쓰기 실패 전 명확히 거부
+if (fs.existsSync(outFile) && fs.statSync(outFile).isDirectory()) {
+  fail(
+    `출력 경로가 디렉터리입니다: ${outFile}`,
+    '--out은 파일 경로여야 한다. 디렉터리가 아니라 html 파일 경로를 지정하세요.'
+  );
+}
+step('mkdir', () => {
+  try {
+    fs.mkdirSync(path.dirname(outFile), { recursive: true });
+  } catch (e) {
+    fail(
+      `출력 디렉터리를 만들 수 없습니다: ${e instanceof Error ? e.message : String(e)}`,
+      `${path.dirname(outFile)}의 상위 경로가 파일인지, 쓰기 권한이 있는지 확인하세요.`
+    );
+  }
+});
 
 // ── 6단계: 조립 (렌더러 번들 + tailwind CSS + spec 인라인) ──────────────
 const html = step('assemble', () => {
@@ -418,7 +527,16 @@ const html = step('assemble', () => {
 });
 
 // ── 7단계: 쓰기 ─────────────────────────────────────────────────────────
-step('write', () => fs.writeFileSync(outFile, html));
+step('write', () => {
+  try {
+    fs.writeFileSync(outFile, html);
+  } catch (e) {
+    fail(
+      `출력 파일 쓰기에 실패했습니다: ${e instanceof Error ? e.message : String(e)}`,
+      `${outFile}의 쓰기 권한과 경로를 확인하세요.`
+    );
+  }
+});
 
 console.log(
   JSON.stringify({

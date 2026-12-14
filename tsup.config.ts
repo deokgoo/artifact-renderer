@@ -20,6 +20,7 @@ export default [
     // CLI는 런타임 의존성을 전부 번들한다 — 전역 설치만으로도 동작하며
     // peer dependency 버전 드리프트가 없다. "zero runtime dependencies" 주장의 근거.
     noExternal: ['@json-render/core', '@json-render/react', 'zod'],
+    minify: true,
     banner: { js: '#!/usr/bin/env node' },
   }),
   defineConfig({
