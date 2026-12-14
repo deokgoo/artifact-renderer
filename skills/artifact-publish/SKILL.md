@@ -47,8 +47,9 @@ node "$CLI" delete --slug <slug>
 ## 워크플로
 
 ```bash
-# config에서 CLI 경로 해석 (환경변수 우선)
-CLI="${ARTIFACT_PUBLISH_CLI:-$(node -e "console.log(require(process.env.HOME+'/.config/artifact/config.json').cli||'')")}"
+# config에서 CLI 경로 해석 (환경변수 우선, ~ 확장)
+CLI="${ARTIFACT_PUBLISH_CLI:-$(node -p "require(process.env.HOME+'/.config/artifact/config.json').cli||''")}"
+CLI="${CLI/#\~/$HOME}"
 [ -n "$CLI" ] || { echo "발행 CLI 미설정 — publish-init 스킬을 먼저 실행하세요"; exit 1; }
 ```
 
