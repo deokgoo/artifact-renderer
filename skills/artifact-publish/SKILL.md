@@ -46,8 +46,10 @@ node "$CLI" delete --slug <slug>
 
 ## 워크플로
 
-config에서 CLI 경로를 해석한다. **config 파일 없음 / JSON 파싱 실패 / `cli` 키 없음**
-세 경우 모두 스택 트레이스 대신 안내를 출력하고 종료해야 한다 (첫 사용자가 보이는 화면이므로):
+config에서 CLI 경로를 해석한다. **config 파일 없음 / JSON 파싱 실패 / `cli` 키 없음(또는 문자열이 아닌 값)**
+모두 스택 트레이스 대신 안내를 출력하고 종료해야 한다 (첫 사용자가 보이는 화면이므로).
+참고로 `artifact` 스킬의 정책 읽기 스니펫은 실패를 `optional`로 안전 수렴시킨다 — 정책 읽기는
+참고 값이라 수렴이 안전하지만, 발행 어댑터는 설정 문제를 **반드시 사용자에게 알려야** 하기 때문이다:
 
 ```bash
 # 환경변수 우선, ~ 확장. 실패 시 안내만 출력하고 exit 1
@@ -65,7 +67,10 @@ else
         : "config.json 파싱 실패 — 수정하거나 publish-init 스킬을 다시 실행하세요: " + String(e.message).split("\n")[0]);
       process.exit(1);
     }
-    if (!cfg.cli) { console.error("config에 cli 키가 없습니다 — publish-init 스킬을 실행하세요"); process.exit(1); }
+    if (!cfg || typeof cfg !== "object" || typeof cfg.cli !== "string" || !cfg.cli.trim()) {
+      console.error("config에 cli 키가 없습니다 — publish-init 스킬을 실행하세요");
+      process.exit(1);
+    }
     process.stdout.write(cfg.cli);
   ')" || exit 1
 fi

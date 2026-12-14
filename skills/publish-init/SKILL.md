@@ -24,12 +24,14 @@ description: Interactive setup wizard for artifact publishing. Configures ~/.con
 1. `artifact-renderer` 설치 여부 — 아래 순서로 확인하고 **먼저 발견되는 방식을 인정**한다:
    - 전역: `artifact-build --version` (전혀 없으면 `npm install -g artifact-renderer` 안내)
    - 프로젝트 로컬: `node_modules/.bin/artifact-build --version`
-   - 온디맨드: `npx artifact-build --version`
+   - 온디맨드: `npx -p artifact-renderer artifact-build --version`
+     (npx는 패키지 이름으로 찾으므로 `-p`로 패키지를 지정한다 — `npx artifact-build`는 404가 난다)
 2. `artifact-publish` 스킬 설치 여부: 현재 에이전트의 스킬 디렉터리에서 확인
    (예: OpenCode `~/.config/opencode/skill/artifact-publish/SKILL.md`,
    Claude Code `~/.claude/skills/artifact-publish/SKILL.md`,
    Muse `~/workspace/custom-skills/artifact-publish/SKILL.md`)
-   (없으면 `cp -R "$(npm root -g)/artifact-renderer/skills/artifact-publish" <스킬 디렉터리>/` 안내.
+   (없으면 복사 안내 — 전역 설치면 `cp -R "$(npm root -g)/artifact-renderer/skills/artifact-publish" <스킬 디렉터리>/`,
+   프로젝트 로컬 설치면 `cp -R node_modules/artifact-renderer/skills/artifact-publish <스킬 디렉터리>/`.
    스킬 추가 후 **재시작이 필요한지는 에이전트 환경마다 다르다** — 즉시 반영되는 환경도 있고
    세션/앱 재시작이 필요한 환경도 있으므로, 설치 후 스킬 목록에 보이는지 확인한다)
 3. 기존 `~/.config/artifact/config.json`이 있으면 currentValue를 보여주고 덮어쓰기 전 확인
@@ -116,30 +118,40 @@ node "<cli>" list
 **b~d는 사용자 확인을 받은 뒤 실행한다.** 사용자가 건너뛰면 보고에
 **"부분 검증 (list만 통과)"**임을 명시한다.
 
-- **b. 테스트 아티팩트 create** — `--visibility private`로 **강제**하고, 충돌 없는 임시 slug를 사용:
+- **b. 테스트 아티팩트 create** — `--visibility private`로 **강제**하고, 충돌 없는 임시 slug를 사용.
+  임시 파일에는 **`.html` 확장자를 붙인다** (확장자를 검사하는 백엔드가 있다). macOS의 `mktemp`은
+  `--suffix`를 지원하지 않으므로 임시 디렉터리를 만든 뒤 그 안에 확장자가 붙은 파일을 쓴다:
 
 ```bash
 SLUG="publish-init-test-$(date +%s)"
-TMP="$(mktemp)" && echo "<h1>publish-init test</h1>" > "$TMP"   # mktemp는 파일 경로를 반환한다
+TMPD="$(mktemp -d)" && TMP="$TMPD/publish-init-test.html" && echo "<h1>publish-init test</h1>" > "$TMP"
 node "<cli>" create --kind html --file "$TMP" --title "publish-init test" --slug "$SLUG" --visibility private
 ```
 
 - **c. 서빙 확인** — create가 반환한 `url`이 있으면 그것으로, 없으면 `{urlBase}/{slug}`로 조립해
-  curl로 접근해 200을 확인한다 (urlBase 조립 경로 포함 검증):
+  curl로 접근해 상태 코드를 확인한다 (urlBase 조립 경로 포함 검증):
 
 ```bash
 curl -s -o /dev/null -w "%{http_code}" "<url>"
 ```
 
-200이 아니면 원인(urlBase 불일치, 서빙 미구성 등)을 보고하고 설정 완결을 선언하지 않는다.
+상태 코드 해석:
 
-- **d. 정리** — b에서 만든 테스트 아티팩트를 삭제:
+| 코드 | 판정 |
+|---|---|
+| `200` | 통과 |
+| `401`/`403` | **통과로 간주** — 서빙에는 도달했으나 인증이 필요한 상태. 테스트 아티팩트는 private로 발행하므로 인증 요구가 정상일 수 있다. 보고에 "서빙 도달 확인(인증 필요)"로 명시 |
+| `404` | 실패 — 원인(urlBase 불일치, 서빙 미구성, slug 조립 오류 등)을 보고하고 설정 완결을 선언하지 않는다 |
+| `000`(연결 실패) | 실패 — urlBase/네트워크 원인을 보고 |
+
+- **d. 정리** — b에서 만든 테스트 아티팩트를 삭제하고 로컬 임시 파일을 정리:
 
 ```bash
 node "<cli>" delete --slug "$SLUG"
+rm -rf "$TMPD"
 ```
 
-삭제 실패 시 **남은 slug를 사용자에게 명시**해 수동 정리를 요청한다.
+삭제 실패 시 **남은 slug를 사용자에게 명시**해 수동 정리를 요청한다 (로컬 임시 파일은 삭제 결과와 무관하게 정리).
 
 **검증 통과 전에는 "설정 완료"를 선언하지 않는다.**
 
