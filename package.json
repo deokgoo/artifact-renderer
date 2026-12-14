@@ -14,14 +14,14 @@
   "author": "deokgoo",
   "repository": {
     "type": "git",
-    "url": "https://github.com/deokgoo/artifact-renderer"
+    "url": "git+https://github.com/deokgoo/artifact-renderer.git"
   },
   "type": "module",
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "bin": {
-    "artifact-build": "./dist/cli.js"
+    "artifact-build": "dist/cli.js"
   },
   "exports": {
     ".": {
