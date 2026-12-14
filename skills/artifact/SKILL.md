@@ -1,7 +1,7 @@
 ---
 name: artifact
 description: Use when the user asks to "make an artifact", build a small web app/widget/demo/dashboard, or create a local page. json-render spec artifacts (18-component catalog incl. HtmlEmbed for custom html). Local-only and zero-dependency — produces a static HTML preview via the artifact-build CLI. Publishing/sharing is a separate skill (artifact-publish).
-version: 2.5.0
+version: 2.6.0
 ---
 
 # Artifact Authoring
@@ -64,8 +64,11 @@ version: 2.5.0
    - `artifact-build` 빌드 성공으로 검증 완결 — 빌드 시 spec이 zod 스키마로 검증된다.
      단, 검증 범위는 **구조적 오류**(스키마 불일치, 잘못된 child 참조 등)다. mermaid 문법,
      HtmlEmbed 내부 html 등 **의미적 오류는 빌드로 잡히지 않으므로** 해당 구간은 브라우저 확인이 필요하다.
-   - **spec에 HtmlEmbed가 포함되면 브라우저 검증이 기본 절차다** — 발행 전 390px 모바일
-     뷰포트 스크린샷을 필수로 찍는다. 레이아웃/반응형 버그는 빌드가 잡지 못한다.
+   - **spec에 HtmlEmbed가 포함되면 발행 전 레이아웃 프로브가 필수다** — 390px 뷰포트에서
+     브라우저 자동화로 측정해 pass/fail을 판정한다(인상이 아니라 수치로):
+     ① 가로 오버플로 없음(`scrollWidth` ≤ 뷰포트 폭) ② iframe 높이 == 내부 콘텐츠 높이
+     (고정 height로 잘림이면 fail) ③ 텍스트 블록이 판독 폭(140px) 미만으로 압축되지 않음.
+     하나라도 fail이면 수정 후 재측정한다. 스크린샷은 근거로 선택 사항이다.
      그 외 구간은 사용자 요청이나 렌더링 디버깅 시에만 브라우저 검증을 수행한다.
 
 ### 2. HtmlEmbed로 커스텀 html 삽입 (필요 시)
@@ -88,6 +91,9 @@ spec으로 표현 불가한 구간(자유 레이아웃, canvas/애니메이션, 
 - **부모 tailwind 토큰이 상속되지 않는다** — html 내부에서 `<style>`로 스타일을 자체 정의한다.
 - **height는 생략한다** — postMessage 자동 조정. 고정 height(기본 400)는 좁은 뷰포트에서
   콘텐츠를 잘라낸다.
+- **fluid 레이아웃이 필수다** — 다열은 좁은 뷰포트에서 적층/wrap된다(`flex-wrap`/media
+  query). 고정 픽셀 폭 금지. 임베드 html의 레이아웃 버그는 빌드가 잡지 못하므로 이 규칙이
+  1차 방어선이다.
 - 무게 최소화: vanilla JS/CSS 우선, 외부 의존성은 CDN만, 인라인 `<style>`/`<script>` 허용.
 - html만 있는 아티팩트도 root를 HtmlEmbed로 한 spec으로 작성한다.
 
@@ -109,7 +115,7 @@ artifact-build --dir ~/artifacts/{slug}
 - 빌드 성공 = 구조적 오류 없음(스키마 검증 통과). 생성된 html은 사용자가 원할 때 브라우저(file://)로 연다.
 - `--validate`: 검증 전용 모드(오류 시 exit 1). `--verbose`: 단계별 빌드 타이밍 출력.
 - 브라우저 검증(스크린샷·콘솔 확인)은 선택 사항 — 렌더링 이상을 디버깅하거나 사용자가 요청할 때만.
-  단 HtmlEmbed 포함 시 390px 모바일 뷰포트 스크린샷은 발행 전 필수(1.3 검증 참조).
+  단 HtmlEmbed 포함 시 390px 레이아웃 프로브(측정 기반 pass/fail)는 발행 전 필수(1.3 검증 참조).
 
 ### 4. 발행 (정책에 따름)
 
