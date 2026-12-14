@@ -2,7 +2,7 @@
 
 [English](README.md) | **한국어**
 
-선언적 JSON spec을 React UI([json-render](https://json-render.dev) 기반)로 렌더링하고, 단일 파일 정적 HTML 페이지로 빌드합니다. OpenCode 에이전트 스킬이 함께 제공되어 AI 에이전트가 아티팩트 작성을 끝까지 수행할 수 있습니다.
+선언적 JSON spec을 React UI([json-render](https://json-render.dev) 기반)로 렌더링하고, 단일 파일 정적 HTML 페이지로 빌드합니다. 에이전트 스킬이 함께 제공되어 AI 에이전트가 아티팩트 작성을 끝까지 수행할 수 있습니다.
 
 **하나의 저장소, 전부 포함:** 렌더러 라이브러리, `artifact-build` CLI(런타임 의존성 0, React 사전 번들), 에이전트 스킬.
 
@@ -10,14 +10,16 @@
 
 ### AI 에이전트로 설치 (가장 쉬움)
 
-아래 문장을 AI 에이전트(OpenCode, Claude Code, Cursor 등)에 붙여넣으면 나머지는 에이전트가 처리합니다:
+아래 문장을 AI 에이전트(OpenCode, Claude Code, Cursor, Codex 등)에 붙여넣으면 나머지는 에이전트가 처리합니다:
 
-> artifact-renderer를 설치해줘: `npm install -g artifact-renderer` 실행 → `cp -R "$(npm root -g)/artifact-renderer/skills/artifact" ~/.config/opencode/skill/`로 스킬 복사(에이전트별 스킬 디렉터리로 조정) → 테스트 아티팩트를 빌드해서 검증.
+> artifact-renderer를 설치해줘: `npm install -g artifact-renderer` 실행 → 패키지의 스킬을 현재 에이전트의 스킬 디렉터리로 복사(예: OpenCode는 `~/.config/opencode/skill/`, Claude Code는 `~/.claude/skills/`) → 테스트 아티팩트를 빌드해서 검증.
 
 또는 직접 원라이너를 실행하세요:
 
 ```bash
-npm install -g artifact-renderer && mkdir -p ~/.config/opencode/skill && cp -R "$(npm root -g)/artifact-renderer/skills/artifact" ~/.config/opencode/skill/
+npm install -g artifact-renderer
+# SKILLS_DIR = 사용 중인 에이전트의 스킬 디렉터리 (예: ~/.config/opencode/skill, ~/.claude/skills)
+mkdir -p "$SKILLS_DIR" && cp -R "$(npm root -g)/artifact-renderer/skills/artifact" "$SKILLS_DIR/"
 ```
 
 이후 에이전트에게 이렇게 말하면 됩니다: *"X에 대한 아티팩트 만들어줘"*.
@@ -41,14 +43,14 @@ CLI는 그 외 어떤 것도 필요로 하지 않습니다 — 프로젝트도, 
 스킬은 npm 패키지 안에 함께 배포됩니다:
 
 ```bash
-cp -R "$(npm root -g)/artifact-renderer/skills/"* ~/.config/opencode/skill/
+cp -R "$(npm root -g)/artifact-renderer/skills/"* "$SKILLS_DIR/"
 ```
 
 - `skills/artifact` — 작성 워크플로(spec → 로컬 정적 HTML). 로컬 전용, 자체 완결.
 - `skills/publish-init` — 온라인 발행 최초 1회 설정 위저드(백엔드 → CLI → config).
 - `skills/artifact-publish` — 발행 어댑터. `~/.config/artifact/config.json`을 읽어 본인 CLI로 발행.
 
-복사 후 OpenCode를 재시작(또는 스킬 리로드)하세요. 그다음 에이전트에게 *"X에 대한 아티팩트 만들어줘"*라고만 말하면 됩니다.
+복사 후 에이전트를 재시작(또는 스킬 리로드)하세요. 그다음 에이전트에게 *"X에 대한 아티팩트 만들어줘"*라고만 말하면 됩니다.
 온라인 발행을 켜려면 에이전트에게 *"아티팩트 발행 설정해줘"*라고 말하면 됩니다(`publish-init` 실행).
 
 ### 3. 페이지 직접 빌드 (에이전트 없이)

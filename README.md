@@ -2,7 +2,7 @@
 
 **English** | [한국어](README.ko.md)
 
-Render declarative JSON specs into React UI (via [json-render](https://json-render.dev)) and build them into single-file static HTML pages. Ships with OpenCode agent skills so an AI agent can author artifacts end-to-end.
+Render declarative JSON specs into React UI (via [json-render](https://json-render.dev)) and build them into single-file static HTML pages. Ships with agent skills so an AI agent can author artifacts end-to-end.
 
 **One repo, everything included:** the renderer library, the `artifact-build` CLI (zero runtime dependencies, React pre-bundled), and the agent skills.
 
@@ -10,14 +10,16 @@ Render declarative JSON specs into React UI (via [json-render](https://json-rend
 
 ### Install with an AI agent (easiest)
 
-Paste this into your AI agent (OpenCode, Claude Code, Cursor, …) and it will do the rest:
+Paste this into your AI agent (OpenCode, Claude Code, Cursor, Codex, …) and it will do the rest:
 
-> Install artifact-renderer for me: run `npm install -g artifact-renderer`, then copy the skills with `cp -R "$(npm root -g)/artifact-renderer/skills/artifact" ~/.config/opencode/skill/` (adjust the skills directory for your agent), then build a test artifact to verify.
+> Install artifact-renderer for me: run `npm install -g artifact-renderer`, then copy the skills from the package into your agent's skills directory (e.g. `~/.config/opencode/skill/` for OpenCode, `~/.claude/skills/` for Claude Code), then build a test artifact to verify.
 
 Or run the one-liner yourself:
 
 ```bash
-npm install -g artifact-renderer && mkdir -p ~/.config/opencode/skill && cp -R "$(npm root -g)/artifact-renderer/skills/artifact" ~/.config/opencode/skill/
+npm install -g artifact-renderer
+# SKILLS_DIR = your agent's skills directory (e.g. ~/.config/opencode/skill, ~/.claude/skills)
+mkdir -p "$SKILLS_DIR" && cp -R "$(npm root -g)/artifact-renderer/skills/artifact" "$SKILLS_DIR/"
 ```
 
 After that, ask your agent: *"make an artifact about X"*.
@@ -41,14 +43,14 @@ The CLI needs nothing else — no project, no `node_modules`, no peer packages. 
 The skills ship inside the npm package:
 
 ```bash
-cp -R "$(npm root -g)/artifact-renderer/skills/"* ~/.config/opencode/skill/
+cp -R "$(npm root -g)/artifact-renderer/skills/"* "$SKILLS_DIR/"
 ```
 
 - `skills/artifact` — authoring workflow (spec → local static HTML). Local-only, self-contained.
 - `skills/publish-init` — one-time setup wizard for online publishing (backend → CLI → config).
 - `skills/artifact-publish` — publishing adapter; reads `~/.config/artifact/config.json` and publishes via your CLI.
 
-After copying, restart OpenCode (or reload skills). Then just ask the agent: *"make an artifact about X"*.
+After copying, restart your agent (or reload skills). Then just ask the agent: *"make an artifact about X"*.
 To enable online publishing, ask the agent: *"set up artifact publishing"* (runs `publish-init`).
 
 ### 3. Build a page manually (no agent needed)

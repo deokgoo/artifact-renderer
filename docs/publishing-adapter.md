@@ -90,5 +90,5 @@ const col = () => db.collection('artifacts');
 세 스킬 모두 `artifact-renderer` npm 패키지에 함께 배포된다:
 
 ```bash
-cp -R "$(npm root -g)/artifact-renderer/skills/"* ~/.config/opencode/skill/
+cp -R "$(npm root -g)/artifact-renderer/skills/"* <your agent's skills dir>/   # e.g. ~/.config/opencode/skill/, ~/.claude/skills/
 ```

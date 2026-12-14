@@ -22,8 +22,9 @@ description: Interactive setup wizard for artifact publishing. Configures ~/.con
 ## 사전 확인
 
 1. `artifact-renderer` 설치 여부: `artifact-build --version` (없으면 `npm install -g artifact-renderer` 안내)
-2. `artifact-publish` 스킬 설치 여부: `~/.config/opencode/skill/artifact-publish/SKILL.md`
-   (없으면 `cp -R "$(npm root -g)/artifact-renderer/skills/artifact-publish" ~/.config/opencode/skill/` 안내 후 재시작 필요 알림)
+2. `artifact-publish` 스킬 설치 여부: 현재 에이전트의 스킬 디렉터리에서 확인
+   (예: OpenCode `~/.config/opencode/skill/artifact-publish/SKILL.md`, Claude Code `~/.claude/skills/artifact-publish/SKILL.md`)
+   (없으면 `cp -R "$(npm root -g)/artifact-renderer/skills/artifact-publish" <스킬 디렉터리>/` 안내 후 재시작 필요 알림)
 3. 기존 `~/.config/artifact/config.json`이 있으면 currentValue를 보여주고 덮어쓰기 전 확인
 
 ## 위저드 단계
