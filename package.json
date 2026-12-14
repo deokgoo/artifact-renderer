@@ -1,6 +1,6 @@
 {
   "name": "artifact-renderer",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "json-render based artifact spec renderer — 18-component catalog, React renderer, and static HTML build CLI",
   "homepage": "https://github.com/deokgoo/artifact-renderer#readme",
   "keywords": [
