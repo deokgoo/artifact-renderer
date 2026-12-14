@@ -1,7 +1,7 @@
 ---
 name: artifact
 description: Use when the user asks to "make an artifact", build a small web app/widget/demo/dashboard, or create a local page. json-render spec artifacts (18-component catalog incl. HtmlEmbed for custom html). Local-only and zero-dependency — produces a static HTML preview via the artifact-build CLI. Publishing/sharing is a separate skill (artifact-publish).
-version: 2.4.0
+version: 2.5.0
 ---
 
 # Artifact Authoring
@@ -48,6 +48,10 @@ version: 2.4.0
 - 커스텀 마크업·인터랙션 구간은 **HtmlEmbed**로 처리한다 — spec으로 표현 가능한 부분과
   html이 필요한 부분의 경계를 사용자에게 알리고 진행.
 - 카탈로그 확장이 과하거나 즉시 필요하면, 해당 구간만 HtmlEmbed로 때우고 나중 확장을 검토한다.
+- **HtmlEmbed는 마지막 선택이다.** 카탈로그가 표현 못 하는 기능적 필요(자유 레이아웃,
+  canvas/애니메이션, 복잡한 인터랙션)일 때만 쓴다. 장식적 목적(그라디언트, 커스텀 색상,
+  "히어로 같은 인상")은 사용 사유가 아니다 — 카탈로그 컴포넌트(Card/Stat/Badge/Text)가
+  반응형·테마·높이를 자동 처리하므로 버그 여지가 없다.
 
 ### 1. spec 작성 → 데이터 → 검증
 
@@ -60,7 +64,9 @@ version: 2.4.0
    - `artifact-build` 빌드 성공으로 검증 완결 — 빌드 시 spec이 zod 스키마로 검증된다.
      단, 검증 범위는 **구조적 오류**(스키마 불일치, 잘못된 child 참조 등)다. mermaid 문법,
      HtmlEmbed 내부 html 등 **의미적 오류는 빌드로 잡히지 않으므로** 해당 구간은 브라우저 확인이 필요하다.
-     브라우저 검증은 기본 절차가 아니다(사용자 요청이나 렌더링 디버깅 시에만 수행).
+   - **spec에 HtmlEmbed가 포함되면 브라우저 검증이 기본 절차다** — 발행 전 390px 모바일
+     뷰포트 스크린샷을 필수로 찍는다. 레이아웃/반응형 버그는 빌드가 잡지 못한다.
+     그 외 구간은 사용자 요청이나 렌더링 디버깅 시에만 브라우저 검증을 수행한다.
 
 ### 2. HtmlEmbed로 커스텀 html 삽입 (필요 시)
 
@@ -80,6 +86,8 @@ spec으로 표현 불가한 구간(자유 레이아웃, canvas/애니메이션, 
 - **file:// 프로토콜에서는 sandbox iframe이 생성되지 않는다**(브라우저 보안 제한) — 렌더러가
   자동으로 인라인 폴백(스크립트 미실행)으로 전환한다. 스크립트 동작까지 확인하려면 http(s)로 서빙한다.
 - **부모 tailwind 토큰이 상속되지 않는다** — html 내부에서 `<style>`로 스타일을 자체 정의한다.
+- **height는 생략한다** — postMessage 자동 조정. 고정 height(기본 400)는 좁은 뷰포트에서
+  콘텐츠를 잘라낸다.
 - 무게 최소화: vanilla JS/CSS 우선, 외부 의존성은 CDN만, 인라인 `<style>`/`<script>` 허용.
 - html만 있는 아티팩트도 root를 HtmlEmbed로 한 spec으로 작성한다.
 
@@ -101,6 +109,7 @@ artifact-build --dir ~/artifacts/{slug}
 - 빌드 성공 = 구조적 오류 없음(스키마 검증 통과). 생성된 html은 사용자가 원할 때 브라우저(file://)로 연다.
 - `--validate`: 검증 전용 모드(오류 시 exit 1). `--verbose`: 단계별 빌드 타이밍 출력.
 - 브라우저 검증(스크린샷·콘솔 확인)은 선택 사항 — 렌더링 이상을 디버깅하거나 사용자가 요청할 때만.
+  단 HtmlEmbed 포함 시 390px 모바일 뷰포트 스크린샷은 발행 전 필수(1.3 검증 참조).
 
 ### 4. 발행 (정책에 따름)
 
