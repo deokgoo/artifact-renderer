@@ -18,28 +18,45 @@ const bindExpr = z
   .strict();
 
 /**
+ * $bindState 바인딩 가능 필드 표기 (컴포넌트 type -> 필드 -> 허용 리터럴 타입).
+ * 위 카탈로그의 union 정의와 동기화해서 유지한다 — CLI 검증 힌트 문구가
+ * 필드별 리터럴 타입(문자열/수치/boolean)과 일치하도록 사용한다.
+ */
+export const bindableFields: Record<
+  string,
+  Record<string, Array<'string' | 'number' | 'boolean'>>
+> = {
+  TextInput: { value: ['string', 'number'] },
+  Textarea: { value: ['string', 'number'] },
+  Select: { value: ['string'] },
+  Checkbox: { checked: ['boolean'] },
+};
+
+/**
  * href 허용목록 (화이트리스트).
  * 탭/개행/제어문자가 포함되면 스킴 판정 전에 거부한다 —
  * "java\tscript:" 같은 정규식 우회를 차단한다.
  * 허용: http:, https:, mailto:, tel:, 상대경로(page.html, foo/bar, /path, ./, ../),
  * 앵커(#), 쿼리(?)
  * 거부: javascript:, data:, vbscript:, file:, blob: 등 그 외 모든 스킴.
- * 거부: 프로토콜 상대 경로(//evil.example), 역슬래시 시작(/\\evil.example, \\evil.example) —
- * 브라우저가 이를 루트 상대/프로토콜 상대 URL로 해석할 수 있다.
+ * 거부: 프로토콜 상대 경로(//evil.example), 역슬래시 포함 경로(/\\evil.example, \\evil.example,
+ * a\\b) — 브라우저가 역슬래시를 슬래시로 정규화하거나 루트 상대/프로토콜 상대 URL로
+ * 해석할 수 있으므로 문자열 어디에든 역슬래시가 있으면 거부한다.
  */
 const safeHref = z.string().refine(
   (h) => {
     if (/[\u0000-\u001f\u007f]/.test(h)) return false;
     const t = h.trim();
     if (t === '') return false;
-    if (t.startsWith('\\') || t.startsWith('//') || t.startsWith('/\\')) return false;
+    if (t.includes('\\')) return false;
+    if (t.startsWith('//')) return false;
     const scheme = /^([a-zA-Z][a-zA-Z0-9+.-]*):/.exec(t);
     if (scheme) return /^(https?|mailto|tel):$/i.test(scheme[0]);
     return true;
   },
   {
     message:
-      'href는 http:/https:/mailto:/tel:, 상대경로(page.html, foo/bar, /path), 앵커(#), 쿼리(?)만 허용한다 (javascript:/data: 등 그 외 스킴, 프로토콜 상대 //, 역슬래시 시작 경로 거부, 제어문자 포함 불가)',
+      'href는 http:/https:/mailto:/tel:, 상대경로(page.html, foo/bar, /path), 앵커(#), 쿼리(?)만 허용한다 (javascript:/data: 등 그 외 스킴, 프로토콜 상대 //, 역슬래시 포함 경로 거부, 제어문자 포함 불가)',
   }
 );
 

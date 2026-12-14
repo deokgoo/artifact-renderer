@@ -355,6 +355,171 @@ expectFail(
   'value'
 );
 
+// ── 검증 실패: 슬롯 이름 (카탈로그 대조) ──────────────────────────────────
+expectFail(
+  '카탈로그에 없는 슬롯 이름 거부 (Stack에 header)',
+  {
+    root: 'a',
+    elements: {
+      a: { type: 'Stack', props: { direction: 'vertical' }, slots: { header: ['t'] } },
+      t: el('Text', { content: 'hi' }),
+    },
+  },
+  '알 수 없는 슬롯 이름'
+);
+
+test('미지 슬롯 이름 오류에 허용 슬롯 목록이 포함된다', () => {
+  const r = run([
+    '--spec',
+    writeSpec({
+      root: 'a',
+      elements: {
+        a: { type: 'Stack', props: { direction: 'vertical' }, slots: { header: [] } },
+      },
+    }),
+    '--validate',
+  ]);
+  assert.notEqual(r.code, 0);
+  assert.ok(r.err.includes('허용 슬롯: default'), `허용 슬롯 목록 없음:\n${r.err}`);
+});
+
+expectFail(
+  '슬롯 없는 컴포넌트에 slots 거부 (Text)',
+  {
+    root: 'a',
+    elements: {
+      a: { type: 'Text', props: { content: 'hi' }, slots: { default: ['x'] } },
+      x: el('Text', { content: 'yo' }),
+    },
+  },
+  '이 컴포넌트는 슬롯을 받지 않는다'
+);
+
+test('미지 type의 slots는 슬롯 이름 검사를 건너뛴다 (type 오류만 보고)', () => {
+  const r = run([
+    '--spec',
+    writeSpec({
+      root: 'a',
+      elements: { a: { type: 'Widget', props: {}, slots: { header: [] } } },
+    }),
+    '--validate',
+  ]);
+  assert.notEqual(r.code, 0);
+  assert.ok(r.err.includes('알 수 없는 컴포넌트 type'), r.err);
+  assert.ok(!r.err.includes('알 수 없는 슬롯 이름'), `중복/오검출:\n${r.err}`);
+});
+
+// ── 검증 실패: children/slots 비문자열 항목 ───────────────────────────────
+expectFail(
+  'children에 비문자열 항목 거부 (숫자)',
+  { root: 'a', elements: { a: el('Stack', { direction: 'vertical' }, [123]) } },
+  'children: 요소 id는 문자열이어야 한다'
+);
+
+expectFail(
+  'slots에 비문자열 항목 거부 (null)',
+  {
+    root: 'a',
+    elements: {
+      a: { type: 'Stack', props: { direction: 'vertical' }, slots: { default: [null] } },
+    },
+  },
+  'slots.default: 요소 id는 문자열이어야 한다'
+);
+
+test('children 숫자는 String() 변환으로 실제 요소를 우회하지 못한다', () => {
+  // 과거: children: [1]이 String()으로 '1' 변환되어 요소 "1"과 매칭되어 통과했음
+  const r = run([
+    '--spec',
+    writeSpec({
+      root: 'a',
+      elements: {
+        a: el('Stack', { direction: 'vertical' }, [1]),
+        '1': el('Text', { content: 'hi' }),
+      },
+    }),
+    '--validate',
+  ]);
+  assert.notEqual(r.code, 0, '숫자 children이 통과됨');
+  assert.ok(r.err.includes('문자열이어야 한다'), r.err);
+});
+
+// ── 검증 실패: safeHref 역슬래시 전면 거부 ────────────────────────────────
+hrefFail('foo\\bar'); // 상대경로 중간 역슬래시
+hrefFail('http://example.com/a\\b'); // 유효 스킴 뒤 역슬래시
+hrefFail('/path/\\x'); // 절대경로 중간 역슬래시
+hrefFail('a\\..\\b'); // 역슬래시 패스 트래버설
+
+expectPass(
+  '정상 href는 계속 통과 (상대경로+쿼리+앵커)',
+  { root: 'a', elements: { a: el('LinkButton', { href: 'foo/bar.html?q=1#x', label: 'x' }) } }
+);
+
+// ── 검증 실패: $bindState 힌트 정확성 (item 6) ────────────────────────────
+test('$bindState 힌트는 바인딩 가능 필드 union 실패에만 붙고 필드 타입과 일치한다', () => {
+  // TextInput.value: string|number|bindExpr → "문자열/수치"
+  const r1 = run([
+    '--spec',
+    writeSpec({ root: 'a', elements: { a: el('TextInput', { value: true }) } }),
+    '--validate',
+  ]);
+  assert.notEqual(r1.code, 0);
+  assert.ok(r1.err.includes('문자열/수치 리터럴'), r1.err);
+  assert.ok(r1.err.includes('$bindState'), r1.err);
+
+  // Checkbox.checked: boolean|bindExpr → "boolean"
+  const r2 = run([
+    '--spec',
+    writeSpec({ root: 'a', elements: { a: el('Checkbox', { label: 'x', checked: 'yes' }) } }),
+    '--validate',
+  ]);
+  assert.notEqual(r2.code, 0);
+  assert.ok(r2.err.includes('boolean 리터럴'), r2.err);
+
+  // Select.value: string|bindExpr → "문자열"만 (number 힌트 금지)
+  const r3 = run([
+    '--spec',
+    writeSpec({ root: 'a', elements: { a: el('Select', { value: 123, options: ['a'] }) } }),
+    '--validate',
+  ]);
+  assert.notEqual(r3.code, 0);
+  assert.ok(r3.err.includes('문자열 리터럴'), r3.err);
+  assert.ok(!r3.err.includes('문자열/수치'), `Select에 number 힌트 누출:\n${r3.err}`);
+});
+
+test('바인딩 가능하지 않은 union 실패에는 $bindState 힌트 없음 (Select options 항목)', () => {
+  const r = run([
+    '--spec',
+    writeSpec({
+      root: 'a',
+      elements: { a: el('Select', { value: 'x', options: [123] }) },
+    }),
+    '--validate',
+  ]);
+  assert.notEqual(r.code, 0);
+  assert.ok(r.err.includes('Invalid input'), r.err);
+  assert.ok(!r.err.includes('$bindState'), `부적절한 힌트:\n${r.err}`);
+});
+
+test('비정합 요소는 참조 실패/고아로 중복 보고되지 않는다', () => {
+  const r = run([
+    '--spec',
+    writeSpec({
+      root: 'a',
+      elements: {
+        a: el('Stack', { direction: 'vertical' }, ['b']),
+        b: null, // 참조 대상이지만 비정합
+        c: 42, // 비정합 + 미참조
+      },
+    }),
+    '--validate',
+  ]);
+  assert.notEqual(r.code, 0);
+  assert.ok(r.err.includes('요소는 객체여야 한다'), r.err);
+  assert.ok(!r.err.includes('참조 실패'), `중복 보고:\n${r.err}`);
+  assert.ok(!r.err.includes('고아 요소'), `중복 보고:\n${r.err}`);
+});
+
 // ── 검증 실패: 깊은 중첩 ────────────────────────────────────────────────
 test('깊은 중첩(600단계)은 깊이 초과로 거부 — 스택 오버플로 없음', () => {
   const elements = {};
@@ -583,4 +748,30 @@ test('빌드 출력 html에 spec 인라인', (t) => {
   const html = fs.readFileSync(outFile, 'utf8');
   assert.ok(html.includes('id="spec-data"'));
   assert.ok(html.includes('제목'));
+});
+
+// ── 패키지 메타데이터 (0.1.6 정리 항목 회귀) ──────────────────────────────
+const readPkg = (name) =>
+  JSON.parse(fs.readFileSync(new URL(`../${name}`, import.meta.url), 'utf8'));
+
+test('peer 의존성은 optional로 선언된다 (CLI는 peer 없이 동작)', () => {
+  const pkg = readPkg('package.json');
+  const meta = pkg.peerDependenciesMeta ?? {};
+  for (const dep of ['react', 'zod', '@json-render/core', '@json-render/react']) {
+    assert.equal(meta[dep]?.optional, true, `${dep}이 optional로 선언되지 않음`);
+  }
+});
+
+test('package-lock.json 루트 버전이 package.json과 일치한다', () => {
+  const pkg = readPkg('package.json');
+  const lock = readPkg('package-lock.json');
+  assert.equal(lock.version, pkg.version, 'lockfile 루트 버전 불일치');
+  assert.equal(lock.packages[''].version, pkg.version, 'lockfile packages[""] 버전 불일치');
+});
+
+test('CI에 명시적 build 단계가 없다 (pretest가 build 담당)', () => {
+  const ci = fs.readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
+  assert.ok(!ci.includes('npm run build'), '명시적 build 단계가 다시 추가됨');
+  assert.ok(ci.includes('npx tsc --noEmit'), 'tsc --noEmit 단계 없음');
+  assert.ok(ci.includes('npm test'), 'npm test 단계 없음');
 });

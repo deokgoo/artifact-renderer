@@ -57,7 +57,19 @@
     "zod": ">=3"
   },
   "peerDependenciesMeta": {
+    "@json-render/core": {
+      "optional": true
+    },
+    "@json-render/react": {
+      "optional": true
+    },
     "chart.js": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    },
+    "zod": {
       "optional": true
     }
   },

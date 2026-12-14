@@ -3,7 +3,7 @@ import fs from 'fs';
 import os from 'os';
 import { fileURLToPath } from 'url';
 import { validateSpec, formatSpecIssues } from '@json-render/core';
-import { artifactCatalog } from './artifactCatalog';
+import { artifactCatalog, bindableFields } from './artifactCatalog';
 
 /**
  * artifact-build — spec 아티팩트를 단일 정적 html로 빌드한다.
@@ -287,6 +287,11 @@ const ELEMENT_KEYS = new Set(['type', 'props', 'children', 'slots', 'visible', '
 const ACTION_KEYS = new Set(['action', 'params', 'confirm', 'onSuccess', 'onError', 'preventDefault']);
 const isPlainObject = (v: unknown): v is Record<string, unknown> =>
   v !== null && typeof v === 'object' && !Array.isArray(v);
+// 오류 메시지에 실린 값을 짧게 표시 (children/slots 비문자열 항목 등)
+const showValue = (v: unknown): string => {
+  const s = JSON.stringify(v) ?? String(v);
+  return s.length > 40 ? `${s.slice(0, 40)}…` : s;
+};
 const graphCheck = step('validate:graph', () => {
   const errors: string[] = [];
 
@@ -365,15 +370,43 @@ const graphCheck = step('validate:graph', () => {
       if (!isPlainObject(el.slots)) {
         errors.push(`  - elements.${key}.slots: 객체여야 한다 (슬롯 이름 -> 요소 id 배열)`);
       } else {
+        // 슬롯 이름은 카탈로그 정의와 일치해야 한다 (children은 default 슬롯으로 취급).
+        // 미지 type은 skip — 아래 "알 수 없는 컴포넌트 type" 검사가 이미 보고한다.
+        const comp = components[String(el.type)];
+        const allowed = (comp?.slots ?? []) as readonly string[];
         for (const [name, arr] of Object.entries(el.slots)) {
+          if (comp && !allowed.includes(name)) {
+            const hint = allowed.length
+              ? `(허용 슬롯: ${allowed.join(', ')})`
+              : '(이 컴포넌트는 슬롯을 받지 않는다)';
+            errors.push(`  - elements.${key}.slots.${name}: 알 수 없는 슬롯 이름 ${hint}`);
+          }
           if (!Array.isArray(arr)) {
             errors.push(`  - elements.${key}.slots.${name}: 슬롯 값은 요소 id 배열이어야 한다`);
+          } else {
+            for (const entry of arr) {
+              if (typeof entry !== 'string') {
+                errors.push(
+                  `  - elements.${key}.slots.${name}: 요소 id는 문자열이어야 한다 (받은 값: ${showValue(entry)})`
+                );
+              }
+            }
           }
         }
       }
     }
-    if (el.children !== undefined && !Array.isArray(el.children)) {
-      errors.push(`  - elements.${key}.children: 요소 id 배열이어야 한다`);
+    if (el.children !== undefined) {
+      if (!Array.isArray(el.children)) {
+        errors.push(`  - elements.${key}.children: 요소 id 배열이어야 한다`);
+      } else {
+        for (const entry of el.children) {
+          if (typeof entry !== 'string') {
+            errors.push(
+              `  - elements.${key}.children: 요소 id는 문자열이어야 한다 (받은 값: ${showValue(entry)})`
+            );
+          }
+        }
+      }
     }
   }
 
@@ -396,10 +429,16 @@ const graphCheck = step('validate:graph', () => {
   const edgeOf = (key: string): string[] => {
     const el = elements[key];
     const refs: string[] = [];
-    if (Array.isArray(el.children)) refs.push(...el.children.map(String));
+    // 비문자열 항목은 위 필드 검증에서 이미 오류로 보고된다 — String() 강제
+    // 변환으로 유령 엣지를 만들어 우회하지 않는다.
+    if (Array.isArray(el.children)) {
+      for (const c of el.children) if (typeof c === 'string') refs.push(c);
+    }
     if (isPlainObject(el.slots)) {
       for (const arr of Object.values(el.slots)) {
-        if (Array.isArray(arr)) refs.push(...arr.map(String));
+        if (Array.isArray(arr)) {
+          for (const c of arr) if (typeof c === 'string') refs.push(c);
+        }
       }
     }
     return refs;
@@ -413,9 +452,12 @@ const graphCheck = step('validate:graph', () => {
     if (!el) break; // root 참조 실패는 validateSpec이 보고
     const refs = edgeOf(f.key);
     if (f.i >= refs.length) {
-      // 리프 컴포넌트 children 규칙: 요소당 한 번 (프레임 팝 시점, 자식 루프 밖)
+      // 리프 컴포넌트 children 규칙: 요소당 한 번 (프레임 팝 시점, 자식 루프 밖).
+      // 리프의 slots는 위 슬롯 이름 검사가 이미 보고하므로 여기서는 children만 본다.
       const comp = components[String(el.type)];
-      if (refs.length > 0 && (!comp || !comp.slots || comp.slots.length === 0)) {
+      const hasSlotsDef =
+        comp !== undefined && Array.isArray(comp.slots) && comp.slots.length > 0;
+      if (Array.isArray(el.children) && el.children.length > 0 && !hasSlotsDef) {
         errors.push(
           `  - elements.${f.key}(${String(el.type)})는 children을 받을 수 없는 리프 컴포넌트인데 children이 있다`
         );
@@ -425,10 +467,13 @@ const graphCheck = step('validate:graph', () => {
       visited.add(f.key);
       continue;
     }
-    const childKey = String(refs[f.i]);
+    const childKey = refs[f.i];
     f.i++;
     if (!elements[childKey]) {
-      errors.push(`  - elements.${f.key}의 children/slots 참조 실패: "${childKey}"`);
+      // 비정합 요소(null/scalar)는 "요소는 객체여야 한다"로 이미 보고됨 — 중복 보고 금지.
+      if (!invalidElements.has(childKey)) {
+        errors.push(`  - elements.${f.key}의 children/slots 참조 실패: "${childKey}"`);
+      }
       continue;
     }
     if (onPath.has(childKey)) {
@@ -448,7 +493,8 @@ const graphCheck = step('validate:graph', () => {
   }
   if (!depthExceeded && elements[root]) {
     for (const key of Object.keys(elements)) {
-      if (!visited.has(key)) {
+      // 비정합 요소는 "요소는 객체여야 한다"로 이미 보고됨 — 고아로 중복 보고하지 않는다.
+      if (!visited.has(key) && !invalidElements.has(key)) {
         errors.push(`  - elements.${key}: root(${root})에서 도달할 수 없는 고아 요소`);
       }
     }
@@ -488,8 +534,13 @@ if (!structural.valid) {
 const schemaResult = step('validate:schema', () => {
   const errors: string[] = [];
   // zod union 실패는 "Invalid input"만 표시하므로 받은 값과 함께 보여준다.
-  // $bindState 힌트는 invalid_union 실패에만 붙인다 (리터럴 타입 실패에는 부적절).
+  const LITERAL_LABEL: Record<string, string> = {
+    string: '문자열',
+    number: '수치',
+    boolean: 'boolean',
+  };
   const describeIssue = (
+    type: string,
     props: unknown,
     issue: { path: (string | number)[]; message: string; code?: string }
   ): string => {
@@ -500,13 +551,17 @@ const schemaResult = step('validate:schema', () => {
     }
     const shown = JSON.stringify(v) ?? String(v);
     const clipped = shown.length > 80 ? `${shown.slice(0, 80)}…` : shown;
-    // bindExpr union(string|number|{ $bindState })에서는 숫자가 리터럴로 통과한다.
-    // 따라서 숫자가 union에 걸렸다면 bindExpr union이 아닌 경우(예: Select options의
-    // string|{label,value})이고, 이 힌트는 부적절하다.
-    const hint =
-      issue.code === 'invalid_union' && typeof v !== 'number'
-        ? '. 문자열/수치 리터럴 또는 { "$bindState": "/경로" } 표현식만 허용한다'
-        : '';
+    // $bindState 힌트: 카탈로그에 정의된 바인딩 가능 필드(invalid_union 실패)에만
+    // 붙이고, 문구는 해당 필드의 허용 리터럴 타입과 일치시킨다.
+    // 그 외 union 실패(예: Select options 항목의 string|{label,value})에는 붙이지 않는다.
+    let hint = '';
+    if (issue.code === 'invalid_union') {
+      const field = issue.path[issue.path.length - 1];
+      const allowed = typeof field === 'string' ? bindableFields[type]?.[field] : undefined;
+      if (allowed) {
+        hint = `. ${allowed.map((t) => LITERAL_LABEL[t]).join('/')} 리터럴 또는 { "$bindState": "/경로" } 표현식만 허용한다`;
+      }
+    }
     return `Invalid input (받은 값: ${clipped})${hint}`;
   };
   for (const [key, el] of Object.entries(normalized.elements ?? {})) {
@@ -516,7 +571,7 @@ const schemaResult = step('validate:schema', () => {
     if (!result.success) {
       for (const issue of result.error?.issues ?? []) {
         const at = issue.path.length ? `elements.${key}.props.${issue.path.join('.')}` : `elements.${key}.props`;
-        errors.push(`  - ${at}: ${describeIssue(el.props, issue)}`);
+        errors.push(`  - ${at}: ${describeIssue(String(el.type), el.props, issue)}`);
       }
     }
   }
