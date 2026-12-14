@@ -22,23 +22,105 @@ import { artifactCatalog } from './artifactCatalog';
  *
  * 검증 범위 (빌드 성공 = 구조적 오류 없음):
  *   - JSON 문법
- *   - 구조 검증: root 참조, children 참조, 고아 요소 등 (validateSpec)
- *   - 스키마 검증: 컴포넌트별 props 타입 (zod 카탈로그)
+ *   - 구조 검증: root/children 참조, 미지 컴포넌트 type, 순환/고아 요소
+ *     (root 기준 DFS 도달 가능성), 리프 컴포넌트 children 금지 규칙
+ *   - 스키마 검증: 컴포넌트별 props 타입 (zod 카탈로그, .strict()로 오타 키 거부)
  *   병목: mermaid 문법, HtmlEmbed 내용 등 시맨틱 오류는 검출하지 못한다.
  *   이 영역은 브라우저 확인이 필요하다.
  *
  * 출력 기본값: ~/artifacts/_preview/{이름}.html
+ *   이름은 spec 파일의 basename이다. 단, basename이 'spec'이면 (여러 프로젝트에서
+ *   공통인 이름) 부모 디렉터리 이름으로 대체한다 — 기본 출력명 충돌 방지.
  */
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
+function fail(message: string, hint?: string): never {
+  console.error(`오류: ${message}`);
+  if (hint) console.error(`힌트: ${hint}`);
+  process.exit(1);
+}
+
+// ── 인자 파서 ────────────────────────────────────────────────────────────
+// 규칙:
+//   - 알 수 없는 플래그는 즉시 실패 (조용히 무시하지 않는다)
+//   - --key=value 형태 지원
+//   - 값이 필요한 플래그(--spec/--dir/--out)에 값이 없으면 실패
+//   - 짧은 플래그는 결합 가능 (-hV 등, 문자별 해석)
+const VALUE_FLAGS = new Set(['spec', 'dir', 'out']);
+const BOOLEAN_FLAGS = new Set(['validate', 'verbose', 'help', 'version']);
+const SHORT_FLAGS: Record<string, string> = { h: 'help', V: 'version' };
+
 const args: Record<string, string | true> = {};
-for (let i = 2; i < process.argv.length; i++) {
-  const m = process.argv[i].match(/^--?(.+)$/);
-  if (m) {
-    args[m[1]] =
-      process.argv[i + 1] && !process.argv[i + 1].startsWith('-') ? process.argv[++i] : true;
+const argv = process.argv.slice(2);
+for (let i = 0; i < argv.length; i++) {
+  const raw = argv[i];
+  if (!raw.startsWith('-') || raw === '-') {
+    fail(
+      `위치 인자는 지원하지 않는다: ${raw}`,
+      '플래그만 사용한다. 예: artifact-build --spec <spec.json>'
+    );
   }
+
+  // --key=value 형태 분리
+  let token = raw;
+  let inline: string | undefined;
+  if (raw.startsWith('--')) {
+    const eq = raw.indexOf('=');
+    if (eq !== -1) {
+      token = raw.slice(0, eq);
+      inline = raw.slice(eq + 1);
+    }
+  }
+
+  // single-dash long form (-spec 등): 알려진 long 플래그 이름이면 --xxx 제안
+  if (!raw.startsWith('--') && raw.length > 2) {
+    const bare = raw.slice(1);
+    if (BOOLEAN_FLAGS.has(bare) || VALUE_FLAGS.has(bare)) {
+      fail(`알 수 없는 플래그: ${raw}`, `--${bare}는 존재하는 플래그다. 대시를 다시 확인하세요.`);
+    }
+    // 결합 짧은 플래그 (-hV 등): 문자별로 해석
+    for (const ch of bare) {
+      const long = SHORT_FLAGS[ch];
+      if (!long) fail(`알 수 없는 플래그: -${ch}`, '--help로 사용법을 확인하세요.');
+      args[long] = true;
+    }
+    continue;
+  }
+
+  const long = raw.startsWith('--') ? token.slice(2) : SHORT_FLAGS[raw.slice(1)];
+  if (!long || (!BOOLEAN_FLAGS.has(long) && !VALUE_FLAGS.has(long))) {
+    const bare = raw.startsWith('--') ? raw.slice(2) : raw.slice(1);
+    const known = BOOLEAN_FLAGS.has(bare) || VALUE_FLAGS.has(bare);
+    fail(
+      `알 수 없는 플래그: ${raw}`,
+      known ? `--${bare}는 존재하는 플래그다. 대시를 다시 확인하세요.` : '--help로 사용법을 확인하세요.'
+    );
+  }
+
+  if (VALUE_FLAGS.has(long)) {
+    if (inline !== undefined) {
+      if (inline === '') fail(`--${long} 옵션에 값이 필요합니다.`, `예: --${long} <값>`);
+      args[long] = inline;
+    } else {
+      const next = argv[i + 1];
+      if (next === undefined || next.startsWith('-')) {
+        fail(`--${long} 옵션에 값이 필요합니다.`, `예: artifact-build --${long} <값>`);
+      }
+      args[long] = next;
+      i++;
+    }
+  } else {
+    if (inline !== undefined) fail(`--${long}는 불리언 플래그라 값을 받을 수 없다.`);
+    args[long] = true;
+  }
+}
+
+if (args.spec && args.dir) {
+  fail(
+    '--spec와 --dir 옵션은 동시에 사용할 수 없다.',
+    'spec 파일 경로(--spec) 또는 spec.json이 든 디렉터리(--dir) 중 하나만 지정한다.'
+  );
 }
 
 const verbose = Boolean(args.verbose);
@@ -72,7 +154,8 @@ if (args.help || args.h) {
   --version, -V    package.json 버전을 출력한다.
 
 검증 범위 (빌드 성공 = 구조적 오류 없음):
-  JSON 문법, 구조 검증(root/children 참조), 스키마 검증(컴포넌트별 props 타입).
+  JSON 문법, 구조 검증(root/children 참조, 미지 컴포넌트 type, 순환/고아 요소,
+  리프 컴포넌트 children 금지), 스키마 검증(컴포넌트별 props 타입, 오타 키 거부).
   mermaid 문법, HtmlEmbed 내용 등 시맨틱 오류는 검출하지 못한다.`);
   process.exit(0);
 }
@@ -90,23 +173,41 @@ function expandHome(p: string): string {
   return p.startsWith('~') ? path.join(os.homedir(), p.slice(1)) : p;
 }
 
-function fail(message: string, hint?: string): never {
-  console.error(`오류: ${message}`);
-  if (hint) console.error(`힌트: ${hint}`);
-  process.exit(1);
-}
-
+// ── 입력 경로 해석 ───────────────────────────────────────────────────────
 let specFile: string | undefined = args.spec ? expandHome(String(args.spec)) : undefined;
-let name = args.spec ? path.basename(String(args.spec), '.json') : null;
+let name: string | null = null;
 if (args.dir) {
   const dir = expandHome(String(args.dir));
   specFile = path.join(dir, 'spec.json');
   name = path.basename(path.resolve(dir));
+} else if (args.spec) {
+  name = path.basename(String(args.spec), '.json');
+  if (name === 'spec') {
+    // spec.json은 여러 프로젝트에서 공통 이름이다. 기본 출력명이 충돌하므로
+    // 부모 디렉터리 이름으로 대체한다.
+    name = path.basename(path.resolve(path.dirname(String(args.spec)))) || 'artifact';
+  }
 }
 if (!specFile || !fs.existsSync(specFile)) {
   fail(
     'spec 파일을 찾을 수 없습니다.',
     '사용법: artifact-build --spec <spec.json> [--out <html>] [--validate] [--verbose] | --dir <디렉터리>'
+  );
+}
+
+// ── 출력 안전장치: --out이 입력 spec을 덮어쓰지 못하게 한다 ──────────────
+function sameFile(a: string, b: string): boolean {
+  try {
+    return fs.realpathSync(a) === fs.realpathSync(b);
+  } catch {
+    // 한쪽이 아직 없으면 realpath 실패 — 경로 문자열 비교로 대체
+    return path.resolve(a) === path.resolve(b);
+  }
+}
+if (typeof args.out === 'string' && sameFile(path.resolve(expandHome(args.out)), specFile)) {
+  fail(
+    '--out이 입력 spec 파일과 같은 경로입니다.',
+    '출력이 입력 spec.json을 덮어쓸 수 없다. 다른 출력 경로를 지정하세요.'
   );
 }
 
@@ -157,15 +258,82 @@ if (!structural.valid) {
   fail(`spec 구조 검증 실패:\n${formatSpecIssues(structural.issues)}`);
 }
 
-// ── 3단계: 스키마 검증 (컴포넌트별 props 타입) ──────────────────────────
+// ── 3단계: 카탈로그 대조 + 도달 가능성(순환/고아) + 슬롯 규칙 ───────────
+// validateSpec은 카탈로그를 모르므로 미지 type을 걸러내지 못하고,
+// checkOrphans 옵션도 실제로는 동작하지 않는다 — 여기서 직접 검사한다.
+const catalogCheck = step('validate:catalog', () => {
+  const errors: string[] = [];
+  const elements = normalized.elements ?? {};
+  const components = artifactCatalog.data.components as Record<
+    string,
+    { props: unknown; slots?: readonly string[] } | undefined
+  >;
+
+  // 미지 컴포넌트 type
+  for (const [key, el] of Object.entries(elements)) {
+    const type = String(el.type);
+    if (!components[type]) {
+      errors.push(
+        `  - elements.${key}: 알 수 없는 컴포넌트 type "${type}" (사용 가능: ${artifactCatalog.componentNames.join(', ')})`
+      );
+    }
+  }
+
+  // root 기준 DFS: 순환 참조 + 고아 요소 + 리프 컴포넌트 children 규칙
+  const onStack = new Set<string>();
+  const visited = new Set<string>();
+  const dfs = (key: string, trail: string[]): void => {
+    if (onStack.has(key)) {
+      errors.push(`  - 순환 참조 감지: ${[...trail, key].join(' -> ')}`);
+      return;
+    }
+    if (visited.has(key)) return;
+    onStack.add(key);
+    const el = elements[key];
+    const comp = components[String(el.type)];
+    const children = Array.isArray(el.children) ? el.children : [];
+    if (children.length > 0 && (!comp || !comp.slots || comp.slots.length === 0)) {
+      errors.push(
+        `  - elements.${key}(${String(el.type)})는 children을 받을 수 없는 리프 컴포넌트인데 children이 있다`
+      );
+    }
+    for (const child of children) {
+      const childKey = String(child);
+      if (!elements[childKey]) {
+        errors.push(`  - elements.${key}.children 참조 실패: "${childKey}"`);
+        continue;
+      }
+      dfs(childKey, [...trail, key]);
+    }
+    onStack.delete(key);
+    visited.add(key);
+  };
+  const root = String(normalized.root);
+  if (elements[root]) dfs(root, []);
+  for (const key of Object.keys(elements)) {
+    if (!visited.has(key)) {
+      errors.push(`  - elements.${key}: root(${root})에서 도달할 수 없는 고아 요소`);
+    }
+  }
+
+  return { success: errors.length === 0, errors };
+});
+if (!catalogCheck.success) {
+  fail(
+    `spec 카탈로그/그래프 검증 실패:\n${catalogCheck.errors.join('\n')}`,
+    '컴포넌트 type이 카탈로그에 있는지, 요소 그래프가 순환 없이 root에서 도달 가능한지 확인하세요.'
+  );
+}
+
+// ── 4단계: 스키마 검증 (컴포넌트별 props 타입) ──────────────────────────
 // catalog.validate()는 spec 구조만 검사한다(propsOf가 다중 컴포넌트이면
 // unknown으로 대체되므로). 컴포넌트별 props는 카탈로그 zod 스키마로
-// 직접 파싱한다.
+// 직접 파싱한다. 미지 type은 3단계에서 이미 걸러졌다.
 const schemaResult = step('validate:schema', () => {
   const errors: string[] = [];
   for (const [key, el] of Object.entries(normalized.elements ?? {})) {
     const comp = (artifactCatalog.data.components as Record<string, { props: unknown } | undefined>)[String(el.type)];
-    if (!comp) continue; // 미지 type은 구조 검증(ref enum)에서 이미 걸러짐
+    if (!comp) continue; // 3단계 catalogCheck에서 이미 실패 처리됨
     const result = (comp.props as { safeParse(v: unknown): { success: boolean; error?: { issues: Array<{ path: (string | number)[]; message: string }> } } }).safeParse(el.props);
     if (!result.success) {
       for (const issue of result.error?.issues ?? []) {
@@ -195,13 +363,13 @@ if (args.validate) {
   process.exit(0);
 }
 
-// ── 4단계: 출력 경로 결정 ───────────────────────────────────────────────
+// ── 5단계: 출력 경로 결정 ───────────────────────────────────────────────
 const outDir = path.join(os.homedir(), 'artifacts', '_preview');
 const outFile =
-  args.out && args.out !== true ? expandHome(String(args.out)) : path.join(outDir, `${name}.html`);
+  typeof args.out === 'string' ? expandHome(args.out) : path.join(outDir, `${name}.html`);
 step('mkdir', () => fs.mkdirSync(path.dirname(outFile), { recursive: true }));
 
-// ── 5단계: 조립 (렌더러 번들 + tailwind CSS + spec 인라인) ──────────────
+// ── 6단계: 조립 (렌더러 번들 + tailwind CSS + spec 인라인) ──────────────
 const html = step('assemble', () => {
   // 렌더러 번들 — 패키지 빌드 시 사전 생성된 dist/renderer-bundle.js를 인라인.
   // cwd에서 react/@json-render를 해석하지 않는다 (무의존 기준선).
@@ -227,12 +395,18 @@ const html = step('assemble', () => {
   }
   const tailwindCss = fs.readFileSync(cssFile, 'utf8').replace(/<\/(style)/gi, '<\\/$1');
 
+  // <title>에 들어가는 이름은 html 이스케이프 (디렉터리/파일명의 특수문자 대응)
+  const safeName = String(name).replace(
+    /[&<>"']/g,
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string
+  );
+
   return `<!DOCTYPE html>
 <html lang="ko">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>아티팩트 — ${name}</title>
+<title>아티팩트 — ${safeName}</title>
 <style>${tailwindCss}</style>
 </head>
 <body class="bg-white dark:bg-[#0d1017]">
@@ -243,7 +417,7 @@ const html = step('assemble', () => {
 </html>`;
 });
 
-// ── 6단계: 쓰기 ─────────────────────────────────────────────────────────
+// ── 7단계: 쓰기 ─────────────────────────────────────────────────────────
 step('write', () => fs.writeFileSync(outFile, html));
 
 console.log(
