@@ -39,7 +39,7 @@ function shapeOf(schema: unknown): Record<string, unknown> | undefined {
 /** bindExpr 판정: $bindState 키 하나뿐인 strict object. */
 function isBindExpr(schema: unknown): boolean {
   const shape = shapeOf(schema);
-  return !!shape && '$bindState' in shape;
+  return !!shape && Object.keys(shape).length === 1 && '$bindState' in shape;
 }
 
 /** default/optional/nullable 래퍼를 벗기고 리터럴 타입을 판정한다. 판정 불가면 undefined. */
