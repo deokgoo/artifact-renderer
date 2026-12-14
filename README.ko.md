@@ -41,12 +41,15 @@ CLI는 그 외 어떤 것도 필요로 하지 않습니다 — 프로젝트도, 
 스킬은 npm 패키지 안에 함께 배포됩니다:
 
 ```bash
-cp -R "$(npm root -g)/artifact-renderer/skills/artifact" ~/.config/opencode/skill/
+cp -R "$(npm root -g)/artifact-renderer/skills/"* ~/.config/opencode/skill/
 ```
 
 - `skills/artifact` — 작성 워크플로(spec → 로컬 정적 HTML). 로컬 전용, 자체 완결.
+- `skills/publish-init` — 온라인 발행 최초 1회 설정 위저드(백엔드 → CLI → config).
+- `skills/artifact-publish` — 발행 어댑터. `~/.config/artifact/config.json`을 읽어 본인 CLI로 발행.
 
 복사 후 OpenCode를 재시작(또는 스킬 리로드)하세요. 그다음 에이전트에게 *"X에 대한 아티팩트 만들어줘"*라고만 말하면 됩니다.
+온라인 발행을 켜려면 에이전트에게 *"아티팩트 발행 설정해줘"*라고 말하면 됩니다(`publish-init` 실행).
 
 ### 3. 페이지 직접 빌드 (에이전트 없이)
 
@@ -125,16 +128,28 @@ props는 export된 `artifactCatalog`에 zod 스키마로 정의되어 있으므�
 
 ## 발행 (선택사항)
 
-로컬 정적 HTML이 기본이자 완전한 출력입니다. 발행은 별도의 옵트인 단계로 본인이 직접 만든 `artifact-publish` 어댑터 스킬이 담당합니다(이 패키지에 포함되지 않음): spec을 원하는 백엔드(Firestore 기반 서버, git 레지스트리, 정적 호스팅 등)에 전송합니다. 발행 어댑터를 설정하지 않아도 로컬 워크플로는 전혀 달라지지 않습니다.
+로컬 정적 HTML이 기본이자 완전한 출력입니다. 발행은 별도의 옵트인 단계로, `artifact-publish` 스킬이 config를 읽고 **본인이 만든 CLI**를 통해 발행합니다(백엔드는 자유 — Firestore 기반 서버, git 레지스트리, 정적 호스팅 등). `publish-init` 위저드를 한 번 실행("아티팩트 발행 설정해줘")하면 그 외 워크플로는 전혀 달라지지 않습니다. CLI 계약 명세는 [docs/publishing-adapter.md](docs/publishing-adapter.md) 참고.
 
-### 발행 정책
+### 발행 설정
 
-발행을 필수로 할지, 선택으로 둘지, 건너뛸지는 사용자가 편집 가능한 단일 설정으로 제어됩니다:
+발행 관련 설정은 모두 단일 파일에 모입니다:
 
 ```json
 // ~/.config/artifact/config.json
-{ "publish": "optional" }
+{
+  "publish": "optional",
+  "cli": "~/.config/artifact/publish.mjs",
+  "urlBase": "https://your-domain/artifact"
+}
 ```
+
+| 키 | 의미 |
+|---|---|
+| `publish` | 정책: `optional`(기본, 파일 없으면 동일) / `required` / `never` |
+| `cli` | 발행 CLI 경로 (`ARTIFACT_PUBLISH_CLI` 환경변수가 우선) |
+| `urlBase` | 발행본 서빙 기본 URL. CLI가 url을 반환하지 않으면 `{urlBase}/{slug}`로 조립 |
+
+### 발행 정책
 
 | 값 | 동작 |
 |---|---|
@@ -149,6 +164,10 @@ props는 export된 `artifactCatalog`에 zod 스키마로 정의되어 있으므�
 ```
 skills/
   artifact/          # 작성 스킬 (단계: spec → 로컬 HTML)
+  publish-init/      # 발행 최초 설정 위저드
+  artifact-publish/  # 발행 어댑터 (config 기반)
+docs/
+  publishing-adapter.md  # 커스텀 발행 백엔드용 CLI 계약 명세
 src/
   index.ts           # 라이브러리 진입점 (ArtifactSpecRenderer, artifactCatalog)
   cli.ts             # artifact-build CLI

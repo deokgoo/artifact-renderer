@@ -41,12 +41,15 @@ The CLI needs nothing else — no project, no `node_modules`, no peer packages. 
 The skills ship inside the npm package:
 
 ```bash
-cp -R "$(npm root -g)/artifact-renderer/skills/artifact" ~/.config/opencode/skill/
+cp -R "$(npm root -g)/artifact-renderer/skills/"* ~/.config/opencode/skill/
 ```
 
 - `skills/artifact` — authoring workflow (spec → local static HTML). Local-only, self-contained.
+- `skills/publish-init` — one-time setup wizard for online publishing (backend → CLI → config).
+- `skills/artifact-publish` — publishing adapter; reads `~/.config/artifact/config.json` and publishes via your CLI.
 
 After copying, restart OpenCode (or reload skills). Then just ask the agent: *"make an artifact about X"*.
+To enable online publishing, ask the agent: *"set up artifact publishing"* (runs `publish-init`).
 
 ### 3. Build a page manually (no agent needed)
 
@@ -125,16 +128,28 @@ If a request exceeds the catalog, the intended path is to extend the catalog (ad
 
 ## Publishing (optional)
 
-Local static HTML is the default and complete output. Publishing is a separate, opt-in step handled by your own `artifact-publish` adapter skill (not shipped with this package): it posts the spec to a backend of your choice (a Firestore-backed server, a git registry, static hosting, …). If you don't set up a publishing adapter, nothing about the local workflow changes.
+Local static HTML is the default and complete output. Publishing is a separate, opt-in step: the `artifact-publish` skill reads your config and publishes via **your own CLI** (any backend — a Firestore-backed server, a git registry, static hosting, …). Run the `publish-init` wizard once ("set up artifact publishing") and nothing else changes. See [docs/publishing-adapter.md](docs/publishing-adapter.md) for the CLI contract.
 
-### Publish policy
+### Publish config
 
-Whether publishing is mandatory, optional, or skipped is controlled by a single user-editable setting:
+All publishing settings live in a single user-editable file:
 
 ```json
 // ~/.config/artifact/config.json
-{ "publish": "optional" }
+{
+  "publish": "optional",
+  "cli": "~/.config/artifact/publish.mjs",
+  "urlBase": "https://your-domain/artifact"
+}
 ```
+
+| Key | Meaning |
+|---|---|
+| `publish` | Policy: `optional` (default; also when the file is missing) / `required` / `never` |
+| `cli` | Publishing CLI path (`ARTIFACT_PUBLISH_CLI` env var takes precedence) |
+| `urlBase` | Base URL of published artifacts; used as `{urlBase}/{slug}` when the CLI doesn't return a URL |
+
+### Publish policy
 
 | Value | Behavior |
 |---|---|
@@ -149,6 +164,10 @@ The policy is enforced at the agent-skill level (the `artifact` skill reads it a
 ```
 skills/
   artifact/          # authoring skill (steps: spec → local HTML)
+  publish-init/      # one-time publishing setup wizard
+  artifact-publish/  # publishing adapter (config-driven)
+docs/
+  publishing-adapter.md  # CLI contract for custom publishing backends
 src/
   index.ts           # library entry (ArtifactSpecRenderer, artifactCatalog)
   cli.ts             # artifact-build CLI
