@@ -259,7 +259,11 @@ try {
 // 정규화: 리프 요소의 생략된 children을 빈 배열로 채운다.
 // 스키마가 children을 필수로 요구하므로 검증 전 정규화가 필요하다.
 const normalized = step('normalize', () => {
-  const s = spec as { root?: string; elements?: Record<string, Record<string, unknown>> };
+  const s = spec as {
+    root?: string;
+    elements?: Record<string, Record<string, unknown>>;
+    state?: unknown;
+  };
   if (!s || typeof s !== 'object' || !s.elements || typeof s.elements !== 'object') {
     fail('spec 형식이 올바르지 않습니다.', '최상위에 root(string)와 elements(객체)가 있어야 한다.');
   }
@@ -279,6 +283,10 @@ const MAX_DEPTH = 500;
 // json-render UIElement 실스키마 필드 (core store-utils의 UIElement 인터페이스 기준)
 const SPEC_TOP_KEYS = new Set(['root', 'elements', 'state']);
 const ELEMENT_KEYS = new Set(['type', 'props', 'children', 'slots', 'visible', 'on', 'repeat', 'watch']);
+// ActionBinding 필드 (core store-utils의 ActionBinding 인터페이스 기준)
+const ACTION_KEYS = new Set(['action', 'params', 'confirm', 'onSuccess', 'onError', 'preventDefault']);
+const isPlainObject = (v: unknown): v is Record<string, unknown> =>
+  v !== null && typeof v === 'object' && !Array.isArray(v);
 const graphCheck = step('validate:graph', () => {
   const errors: string[] = [];
 
@@ -289,35 +297,89 @@ const graphCheck = step('validate:graph', () => {
     }
   }
 
-  const elements = normalized.elements ?? {};
+  // elements는 요소 id 키의 평범한 객체여야 한다 (배열/문자열/scalar 거부)
+  if (normalized.elements !== undefined && !isPlainObject(normalized.elements)) {
+    errors.push('  - elements는 요소 id 키의 평범한 객체여야 한다 (배열/문자열/scalar 거부)');
+    return { success: false, errors };
+  }
+
+  const elements = (normalized.elements ?? {}) as Record<string, Record<string, unknown>>;
   const components = artifactCatalog.data.components as Record<
     string,
     { props: unknown; slots?: readonly string[] } | undefined
   >;
 
-  // element 알 수 없는 필드
+  // 각 element는 객체여야 한다 — el.type 접근 전에 검사 (null/배열/scalar 거부)
+  const invalidElements = new Set<string>();
   for (const [key, el] of Object.entries(elements)) {
-    if (el && typeof el === 'object') {
-      for (const k of Object.keys(el)) {
-        if (!ELEMENT_KEYS.has(k)) {
-          errors.push(
-            `  - elements.${key}: 알 수 없는 필드 "${k}" (허용: ${[...ELEMENT_KEYS].join(', ')})`
-          );
-        }
+    if (!isPlainObject(el)) {
+      errors.push(`  - elements.${key}: 요소는 객체여야 한다 (null/배열/scalar 거부)`);
+      invalidElements.add(key);
+      continue;
+    }
+    for (const k of Object.keys(el)) {
+      if (!ELEMENT_KEYS.has(k)) {
+        errors.push(
+          `  - elements.${key}: 알 수 없는 필드 "${k}" (허용: ${[...ELEMENT_KEYS].join(', ')})`
+        );
       }
     }
   }
 
   // state는 객체여야 한다
-  if (normalized.state !== undefined) {
-    const st = normalized.state;
-    if (st === null || typeof st !== 'object' || Array.isArray(st)) {
-      errors.push('  - state는 객체여야 한다 (문자열/배열/scalar 거부)');
+  if (normalized.state !== undefined && !isPlainObject(normalized.state)) {
+    errors.push('  - state는 객체여야 한다 (문자열/배열/scalar 거부)');
+  }
+
+  // on/watch/slots/children 값 형태 검증 (core UIElement 실스키마 기준)
+  const isActionBinding = (v: unknown): boolean => {
+    if (!isPlainObject(v)) return false;
+    if (!Object.keys(v).every((k) => ACTION_KEYS.has(k))) return false;
+    if (typeof v.action !== 'string') return false;
+    if (v.params !== undefined && !isPlainObject(v.params)) return false;
+    if (v.preventDefault !== undefined && typeof v.preventDefault !== 'boolean') return false;
+    return true;
+  };
+  const isActionBindingValue = (v: unknown): boolean =>
+    Array.isArray(v) ? v.every(isActionBinding) : isActionBinding(v);
+  for (const [key, el] of Object.entries(elements)) {
+    if (invalidElements.has(key)) continue;
+    for (const field of ['on', 'watch'] as const) {
+      const v = el[field];
+      if (v === undefined) continue;
+      if (!isPlainObject(v)) {
+        errors.push(
+          `  - elements.${key}.${field}: 객체여야 한다 (이벤트/상태 경로 -> ActionBinding 또는 ActionBinding 배열)`
+        );
+        continue;
+      }
+      for (const [ev, binding] of Object.entries(v)) {
+        if (!isActionBindingValue(binding)) {
+          errors.push(
+            `  - elements.${key}.${field}.${ev}: ActionBinding 객체({ action: string, params?, ... }) 또는 ActionBinding 배열이어야 한다`
+          );
+        }
+      }
+    }
+    if (el.slots !== undefined) {
+      if (!isPlainObject(el.slots)) {
+        errors.push(`  - elements.${key}.slots: 객체여야 한다 (슬롯 이름 -> 요소 id 배열)`);
+      } else {
+        for (const [name, arr] of Object.entries(el.slots)) {
+          if (!Array.isArray(arr)) {
+            errors.push(`  - elements.${key}.slots.${name}: 슬롯 값은 요소 id 배열이어야 한다`);
+          }
+        }
+      }
+    }
+    if (el.children !== undefined && !Array.isArray(el.children)) {
+      errors.push(`  - elements.${key}.children: 요소 id 배열이어야 한다`);
     }
   }
 
   // 미지 컴포넌트 type
   for (const [key, el] of Object.entries(elements)) {
+    if (invalidElements.has(key)) continue;
     const type = String(el.type);
     if (!components[type]) {
       errors.push(
@@ -326,10 +388,22 @@ const graphCheck = step('validate:graph', () => {
     }
   }
 
-  // root 기준 반복문 DFS: 순환 참조 + 고아 요소 + 리프 children 규칙 + 깊이 제한
+  // root 기준 반복문 DFS: 순환 참조 + 고아 요소 + 리프 children 규칙 + 깊이 제한.
+  // DFS 엣지는 children과 slots 값을 모두 따른다 (slots 전용 링크가 고아로 오검출되지 않게).
   const root = String(normalized.root);
   const visited = new Set<string>();
   const onPath = new Set<string>();
+  const edgeOf = (key: string): string[] => {
+    const el = elements[key];
+    const refs: string[] = [];
+    if (Array.isArray(el.children)) refs.push(...el.children.map(String));
+    if (isPlainObject(el.slots)) {
+      for (const arr of Object.values(el.slots)) {
+        if (Array.isArray(arr)) refs.push(...arr.map(String));
+      }
+    }
+    return refs;
+  };
   const frames: Array<{ key: string; i: number; trail: string[] }> = [{ key: root, i: 0, trail: [] }];
   onPath.add(root);
   let depthExceeded = false;
@@ -337,17 +411,24 @@ const graphCheck = step('validate:graph', () => {
     const f = frames[frames.length - 1];
     const el = elements[f.key];
     if (!el) break; // root 참조 실패는 validateSpec이 보고
-    const children = Array.isArray(el.children) ? el.children : [];
-    if (f.i >= children.length) {
+    const refs = edgeOf(f.key);
+    if (f.i >= refs.length) {
+      // 리프 컴포넌트 children 규칙: 요소당 한 번 (프레임 팝 시점, 자식 루프 밖)
+      const comp = components[String(el.type)];
+      if (refs.length > 0 && (!comp || !comp.slots || comp.slots.length === 0)) {
+        errors.push(
+          `  - elements.${f.key}(${String(el.type)})는 children을 받을 수 없는 리프 컴포넌트인데 children이 있다`
+        );
+      }
       frames.pop();
       onPath.delete(f.key);
       visited.add(f.key);
       continue;
     }
-    const childKey = String(children[f.i]);
+    const childKey = String(refs[f.i]);
     f.i++;
     if (!elements[childKey]) {
-      errors.push(`  - elements.${f.key}.children 참조 실패: "${childKey}"`);
+      errors.push(`  - elements.${f.key}의 children/slots 참조 실패: "${childKey}"`);
       continue;
     }
     if (onPath.has(childKey)) {
@@ -355,13 +436,6 @@ const graphCheck = step('validate:graph', () => {
       continue;
     }
     if (visited.has(childKey)) continue;
-    // 리프 컴포넌트 children 규칙
-    const comp = components[String(el.type)];
-    if (children.length > 0 && (!comp || !comp.slots || comp.slots.length === 0)) {
-      errors.push(
-        `  - elements.${f.key}(${String(el.type)})는 children을 받을 수 없는 리프 컴포넌트인데 children이 있다`
-      );
-    }
     if (frames.length >= MAX_DEPTH) {
       errors.push(
         `  - spec 깊이가 ${MAX_DEPTH}을 초과했습니다 (children 중첩이 너무 깊거나 순환 참조일 수 있음)`
@@ -413,25 +487,36 @@ if (!structural.valid) {
 // 직접 파싱한다. 미지 type은 3단계에서 이미 걸러졌다.
 const schemaResult = step('validate:schema', () => {
   const errors: string[] = [];
-  // zod union 실패는 "Invalid input"만 표시하므로 받은 값을 함께 보여준다
-  const describeIssue = (props: unknown, issuePath: (string | number)[], message: string): string => {
-    if (message !== 'Invalid input') return message;
+  // zod union 실패는 "Invalid input"만 표시하므로 받은 값과 함께 보여준다.
+  // $bindState 힌트는 invalid_union 실패에만 붙인다 (리터럴 타입 실패에는 부적절).
+  const describeIssue = (
+    props: unknown,
+    issue: { path: (string | number)[]; message: string; code?: string }
+  ): string => {
+    if (issue.message !== 'Invalid input') return issue.message;
     let v: unknown = props;
-    for (const k of issuePath) {
+    for (const k of issue.path) {
       v = v !== null && typeof v === 'object' ? (v as Record<string, unknown>)[k as string] : undefined;
     }
     const shown = JSON.stringify(v) ?? String(v);
     const clipped = shown.length > 80 ? `${shown.slice(0, 80)}…` : shown;
-    return `Invalid input (받은 값: ${clipped}). 문자열/수치 리터럴 또는 { "$bindState": "/경로" } 표현식만 허용한다`;
+    // bindExpr union(string|number|{ $bindState })에서는 숫자가 리터럴로 통과한다.
+    // 따라서 숫자가 union에 걸렸다면 bindExpr union이 아닌 경우(예: Select options의
+    // string|{label,value})이고, 이 힌트는 부적절하다.
+    const hint =
+      issue.code === 'invalid_union' && typeof v !== 'number'
+        ? '. 문자열/수치 리터럴 또는 { "$bindState": "/경로" } 표현식만 허용한다'
+        : '';
+    return `Invalid input (받은 값: ${clipped})${hint}`;
   };
   for (const [key, el] of Object.entries(normalized.elements ?? {})) {
     const comp = (artifactCatalog.data.components as Record<string, { props: unknown } | undefined>)[String(el.type)];
     if (!comp) continue; // 3단계 catalogCheck에서 이미 실패 처리됨
-    const result = (comp.props as { safeParse(v: unknown): { success: boolean; error?: { issues: Array<{ path: (string | number)[]; message: string }> } } }).safeParse(el.props);
+    const result = (comp.props as { safeParse(v: unknown): { success: boolean; error?: { issues: Array<{ path: (string | number)[]; message: string; code?: string }> } } }).safeParse(el.props);
     if (!result.success) {
       for (const issue of result.error?.issues ?? []) {
         const at = issue.path.length ? `elements.${key}.props.${issue.path.join('.')}` : `elements.${key}.props`;
-        errors.push(`  - ${at}: ${describeIssue(el.props, issue.path, issue.message)}`);
+        errors.push(`  - ${at}: ${describeIssue(el.props, issue)}`);
       }
     }
   }

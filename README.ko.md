@@ -64,7 +64,7 @@ open preview.html
 
 ## CLI 상세
 
-- **런타임 의존성 0 (CLI 한정).** React 렌더러는 패키지 빌드 시점에 CLI에 사전 번들되고 출력 HTML에 인라인됩니다. 런타임에는 Node 내장 모듈(`fs`, `path`, `os`, `url`)만 사용합니다. 라이브러리 진입점(`import ... from 'artifact-renderer'`)은 `react`, `@json-render/core`, `zod`를 peer dependency로 선언합니다.
+- **런타임 의존성 0 (CLI 한정).** React 렌더러는 패키지 빌드 시점에 CLI에 사전 번들되고 출력 HTML에 인라인됩니다. 런타임에는 Node 내장 모듈(`fs`, `path`, `os`, `url`)만 사용합니다. 라이브러리 진입점(`import ... from 'artifact-renderer'`)은 `react`, `@json-render/core`, `@json-render/react`, `zod`를 peer dependency로 선언합니다.
 - **Mermaid는 CDN에서 로드**됩니다(`mermaid@11.12.0`, jsdelivr 경유) — spec에 실제로 Mermaid 컴포넌트가 있을 때만. Mermaid 없는 아티팩트는 완전 오프라인.
 - **HtmlEmbed**는 spec이 샌드박스 iframe(`srcdoc`, `allow-scripts` 전용)에 원시 HTML을 삽입할 수 있게 하며, 높이 자동 동기화를 지원합니다.
 

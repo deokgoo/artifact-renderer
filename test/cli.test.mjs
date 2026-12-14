@@ -20,6 +20,7 @@ if (!fs.existsSync(CLI)) {
 }
 
 let tmp;
+let fakeHome;
 let specCounter = 0;
 
 function run(args, cwd) {
@@ -28,6 +29,8 @@ function run(args, cwd) {
       cwd: cwd ?? tmp,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
+      // 실제 ~/artifacts/_preview 오염 방지: 테스트 전용 HOME으로 격리
+      env: { ...process.env, HOME: fakeHome },
     });
     return { code: 0, out, err: '' };
   } catch (e) {
@@ -64,6 +67,8 @@ const el = (type, props, children) => ({ type, props, ...(children ? { children 
 
 before(() => {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'artifact-test-'));
+  fakeHome = path.join(tmp, 'fake-home');
+  fs.mkdirSync(fakeHome, { recursive: true });
 });
 
 after(() => {
@@ -111,6 +116,92 @@ expectFail(
     },
   },
   '리프 컴포넌트'
+);
+
+test('리프 children 오류는 요소당 한 번만 보고된다', () => {
+  // Text에 자식이 3개 — 자식마다 중복 보고되면 안 됨
+  const r = run([
+    '--spec',
+    writeSpec({
+      root: 'a',
+      elements: {
+        a: el('Text', { content: 'hi' }, ['b', 'c', 'd']),
+        b: el('Text', { content: '1' }),
+        c: el('Text', { content: '2' }),
+        d: el('Text', { content: '3' }),
+      },
+    }),
+    '--validate',
+  ]);
+  assert.notEqual(r.code, 0);
+  const hits = r.err.split('리프 컴포넌트').length - 1;
+  assert.equal(hits, 1, `리프 오류가 ${hits}회 보고됨:\n${r.err}`);
+});
+
+expectFail(
+  'elements가 배열이면 거부 (root: "0" 우회 차단)',
+  {
+    root: '0',
+    elements: [el('Text', { content: 'hi' })],
+  },
+  'elements는 요소 id 키의 평범한 객체'
+);
+
+expectFail(
+  'elements에 null 요소 거부 — 스택 트레이스 없음',
+  {
+    root: 'a',
+    elements: { a: null },
+  },
+  '요소는 객체여야 한다'
+);
+
+test('null element 거부 시 스택 트레이스 누출 없음', () => {
+  const r = run([
+    '--spec',
+    writeSpec({ root: 'a', elements: { a: null } }),
+    '--validate',
+  ]);
+  assert.notEqual(r.code, 0);
+  assert.ok(!r.err.includes('node:internal'), `스택 트레이스 누출:\n${r.err}`);
+});
+
+expectPass(
+  'slots 전용 자식은 고아로 오검출되지 않는다',
+  {
+    root: 'r',
+    elements: {
+      r: { type: 'Stack', props: { direction: 'vertical' }, slots: { default: ['t'] } },
+      t: el('Text', { content: 'hi' }),
+    },
+  }
+);
+
+expectFail(
+  'on 값이 ActionBinding이 아니면 거부',
+  {
+    root: 'a',
+    elements: { a: { type: 'Text', props: { content: 'hi' }, on: { click: 'noop' } } },
+  },
+  'ActionBinding'
+);
+
+expectFail(
+  'watch 값이 Record가 아니면 거부',
+  {
+    root: 'a',
+    elements: { a: { type: 'Text', props: { content: 'hi' }, watch: ['/x'] } },
+  },
+  'watch'
+);
+
+expectFail(
+  'slots 값이 배열이 아니면 거부',
+  {
+    root: 'a',
+    elements: { a: { type: 'Stack', props: { direction: 'vertical' }, slots: { default: 't' } } },
+  },
+  'slots'
 );
 
 // ── 검증 실패: 필드 허용목록 ─────────────────────────────────────────────
@@ -211,6 +302,9 @@ hrefFail('blob:https://example.com/x');
 hrefFail('java\tscript:alert(1)', 'href'); // 탭으로 스킴 우회 시도
 hrefFail('java\nscript:alert(1)', 'href'); // 개행으로 스킴 우회 시도
 hrefFail(' javascript:alert(1)'); // 선행 공백 우회 시도
+hrefFail('//evil.example/phish'); // 프로토콜 상대 경로
+hrefFail('/\\evil.example'); // 역슬래시 시작 (브라우저가 //로 해석)
+hrefFail('\\evil.example'); // 역슬래시만 시작
 
 // ── 검증 실패: $bindState 표현식 규칙 ────────────────────────────────────
 expectFail(
@@ -315,6 +409,8 @@ for (const href of [
   '../up',
   '#anchor',
   '?query=1',
+  'page.html', // 일반 상대 파일명
+  'foo/bar', // 서브디렉터리 상대 경로
 ]) {
   expectPass(
     `허용 href 통과: ${href}`,
@@ -332,9 +428,14 @@ expectPass(
         props: { direction: 'vertical' },
         children: ['t'],
         visible: true,
-        on: { click: 'noop' },
+        on: { click: { action: 'noop' } },
       },
-      t: { type: 'Text', props: { content: 'hi' }, children: [], watch: ['/x'] },
+      t: {
+        type: 'Text',
+        props: { content: 'hi' },
+        children: [],
+        watch: { '/x': { action: 'noop' } },
+      },
     },
   }
 );
@@ -439,34 +540,22 @@ test('--out 상위 경로가 파일이면 거부 — 스택 트레이스 없음'
   assert.ok(!r.err.includes('node:internal'), `스택 트레이스 누출:\n${r.err}`);
 });
 
-test('spec.json 기본 출력명은 부모 디렉터리 이름', (t) => {
-  const previewDir = path.join(os.homedir(), 'artifacts', '_preview');
-  const before = fs.existsSync(previewDir) ? fs.readdirSync(previewDir) : [];
+test('spec.json 기본 출력명은 부모 디렉터리 이름', () => {
+  const previewDir = path.join(fakeHome, 'artifacts', '_preview');
   const file = writeSpec(validSpec);
   const r = run(['--spec', file]);
-  t.after(() => {
-    const after = fs.existsSync(previewDir) ? fs.readdirSync(previewDir) : [];
-    for (const f of after.filter((f) => !before.includes(f))) {
-      fs.unlinkSync(path.join(previewDir, f));
-    }
-  });
   assert.equal(r.code, 0, r.err);
-  const created = (fs.existsSync(previewDir) ? fs.readdirSync(previewDir) : []).filter(
-    (f) => !before.includes(f)
-  );
+  assert.ok(fs.existsSync(previewDir), '기본 출력 디렉터리가 생성되지 않음');
+  const created = fs.readdirSync(previewDir);
   assert.ok(created.some((f) => f.endsWith('.html')), `생성된 파일 없음: ${created}`);
 });
 
-test('title에 특수문자가 html 이스케이프된다', (t) => {
-  const previewDir = path.join(os.homedir(), 'artifacts', '_preview');
+test('title에 특수문자가 html 이스케이프된다', () => {
   const weirdDir = path.join(tmp, 'a<b>&"x"');
   fs.mkdirSync(weirdDir, { recursive: true });
   fs.writeFileSync(path.join(weirdDir, 'spec.json'), JSON.stringify(validSpec));
-  const outFile = path.join(previewDir, 'a<b>&"x".html');
+  const outFile = path.join(fakeHome, 'artifacts', '_preview', 'a<b>&"x".html');
   const r = run(['--spec', path.join(weirdDir, 'spec.json')]);
-  t.after(() => {
-    if (fs.existsSync(outFile)) fs.unlinkSync(outFile);
-  });
   assert.equal(r.code, 0, r.err);
   assert.ok(fs.existsSync(outFile), '출력 파일이 생성되지 않음');
   const html = fs.readFileSync(outFile, 'utf8');

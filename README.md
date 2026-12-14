@@ -64,7 +64,7 @@ See `--help` for options. Output is a single HTML file with everything inlined.
 
 ## CLI details
 
-- **Zero runtime dependencies (CLI only).** The React renderer is pre-bundled into the CLI at package build time and inlined into the output HTML. Only Node built-ins (`fs`, `path`, `os`, `url`) are used at runtime. The library entry point (`import ... from 'artifact-renderer'`) still declares `react`, `@json-render/core`, and `zod` as peer dependencies.
+- **Zero runtime dependencies (CLI only).** The React renderer is pre-bundled into the CLI at package build time and inlined into the output HTML. Only Node built-ins (`fs`, `path`, `os`, `url`) are used at runtime. The library entry point (`import ... from 'artifact-renderer'`) still declares `react`, `@json-render/core`, `@json-render/react`, and `zod` as peer dependencies.
 - **Mermaid is loaded from CDN** (`mermaid@11.12.0` via jsdelivr) only when a spec actually contains a Mermaid component. Artifacts without Mermaid are fully offline.
 - **HtmlEmbed** lets a spec embed raw HTML in a sandboxed iframe (`srcdoc`, `allow-scripts` only), with automatic height sync.
 
