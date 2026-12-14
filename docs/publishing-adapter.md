@@ -22,6 +22,13 @@
 | `cli` | 경로 | 발행 CLI. `ARTIFACT_PUBLISH_CLI` 환경변수가 우선 |
 | `urlBase` | URL | 발행본 서빙 기본 URL. CLI가 url을 반환하지 않을 때 `{urlBase}/{slug}`로 조립 |
 
+값 검증 규칙 (config 작성 시):
+
+- `publish`: `optional|required|never` 중 하나만 허용.
+- `cli`: 절대경로 또는 `~/`로 시작하는 경로. 파일 존재 확인.
+- `urlBase`: `https://`로 시작해야 하며 끝 슬래시는 제거하고 저장.
+- config는 기본 visibility를 관리하지 않는다 — visibility는 발행 시 `--visibility` 인자로 결정.
+
 ## CLI 계약
 
 ### 명령
@@ -56,6 +63,15 @@
 ## Firestore 예시
 
 가장 흔한 구현. 의존성은 `firebase-admin` (v13 계열 권장 — v14는 API가 개편됨).
+
+`publish.mjs`를 `~/.config/artifact/`에 두는 경우, 그 디렉터리에 자체 package.json/node_modules를
+마련해야 import가 동작한다:
+
+```bash
+cd ~/.config/artifact
+npm init -y                        # package.json이 없다면
+npm install firebase-admin@^13     # v13 권장 — v14는 API가 개편됨
+```
 
 ```js
 // publish.mjs 골격 (node, ESM)

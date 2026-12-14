@@ -46,11 +46,37 @@ node "$CLI" delete --slug <slug>
 
 ## 워크플로
 
+config에서 CLI 경로를 해석한다. **config 파일 없음 / JSON 파싱 실패 / `cli` 키 없음(또는 문자열이 아닌 값)**
+모두 스택 트레이스 대신 안내를 출력하고 종료해야 한다 (첫 사용자가 보이는 화면이므로).
+참고로 `artifact` 스킬의 정책 읽기 스니펫은 실패를 `optional`로 안전 수렴시킨다 — 정책 읽기는
+참고 값이라 수렴이 안전하지만, 발행 어댑터는 설정 문제를 **반드시 사용자에게 알려야** 하기 때문이다:
+
 ```bash
-# config에서 CLI 경로 해석 (환경변수 우선, ~ 확장)
-CLI="${ARTIFACT_PUBLISH_CLI:-$(node -p "require(process.env.HOME+'/.config/artifact/config.json').cli||''")}"
+# 환경변수 우선, ~ 확장. 실패 시 안내만 출력하고 exit 1
+if [ -n "$ARTIFACT_PUBLISH_CLI" ]; then
+  CLI="$ARTIFACT_PUBLISH_CLI"
+else
+  CLI="$(node -e '
+    const fs = require("fs");
+    const file = process.env.HOME + "/.config/artifact/config.json";
+    let cfg;
+    try { cfg = JSON.parse(fs.readFileSync(file, "utf8")); }
+    catch (e) {
+      console.error(e.code === "ENOENT"
+        ? "발행 CLI 미설정 (~/.config/artifact/config.json 없음) — publish-init 스킬을 먼저 실행하세요"
+        : "config.json 파싱 실패 — 수정하거나 publish-init 스킬을 다시 실행하세요: " + String(e.message).split("\n")[0]);
+      process.exit(1);
+    }
+    if (!cfg || typeof cfg !== "object" || typeof cfg.cli !== "string" || !cfg.cli.trim()) {
+      console.error("config에 cli 키가 없습니다 — publish-init 스킬을 실행하세요");
+      process.exit(1);
+    }
+    process.stdout.write(cfg.cli);
+  ')" || exit 1
+fi
 CLI="${CLI/#\~/$HOME}"
 [ -n "$CLI" ] || { echo "발행 CLI 미설정 — publish-init 스킬을 먼저 실행하세요"; exit 1; }
+[ -f "$CLI" ] || { echo "cli 파일을 찾을 수 없습니다 ($CLI) — publish-init 스킬을 다시 실행하세요"; exit 1; }
 ```
 
 ### 1. 발행
@@ -84,4 +110,6 @@ node "$CLI" delete --slug {slug} # 삭제
 ## 주의
 
 - 인증정보는 반드시 전역 환경변수(또는 CLI가 읽는 설정)로만 주입한다 — spec·html·인자에 자격증명을 넣지 않는다.
+- config는 기본 visibility를 관리하지 않는다 — visibility는 발행 시 `--visibility` 인자로 결정하며
+  계약 문서상 기본 권장값은 `private`이다 (publish-init의 테스트 발행은 무관하게 private로 강제).
 - 이 스킬은 백엔드를 모른다. Firestore든 git 레지스트리든 정적 호스팅이든, config의 `cli`가 뭘 감싸는지와 무관하게 동일하게 동작한다.
