@@ -117,7 +117,7 @@ const FORM_INPUT_TYPES = new Set(['TextInput', 'Textarea', 'Select', 'Checkbox']
 
 // ── 정적 렌더러 ──────────────────────────────────────────────────────────
 
-class StaticRenderer {
+export class StaticRenderer {
   private spec: StaticSpec;
   private warnings: string[] = [];
   private rejection: StaticRejection | undefined;

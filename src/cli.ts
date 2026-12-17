@@ -4,20 +4,32 @@ import os from 'os';
 import { fileURLToPath } from 'url';
 import { validateSpec, formatSpecIssues } from '@json-render/core';
 import { artifactCatalog, bindableFields } from './artifactCatalog';
+import { StaticRenderer, type StaticSpec } from './staticRenderer';
 
 /**
  * artifact-build — spec 아티팩트를 단일 정적 html로 빌드한다.
  *
- * 렌더러는 패키지 빌드 시 사전 번들된 dist/renderer-bundle.js를 인라인하므로
- * 실행 시점에 cwd에서 react/@json-render를 해석할 필요가 없다.
- * 즉, 패키지 전역 설치만 있으면 어느 디렉터리에서든 동작한다 (무의존 기준선).
+ * 렌더링 모드 (기본: 정적):
+ *   - 정적 모드 (기본): React 번들 없이 spec을 문자열 템플릿으로 html 렌더.
+ *     출력에 React 런타임이 없어 수십 KB 규모다. Chart는 빌드 타임 SVG,
+ *     Mermaid는 CDN 부트스트랩 + 오프라인 폴백(<pre> 원문)이다.
+ *     정적 렌더가 불가능한 요소($bindState 바인딩 폼 입력 등)는 빌드 실패
+ *     + --bundle 안내 (조용한 폴백 없음).
+ *   - 인터랙티브 모드 (--bundle): 사전 번들된 dist/renderer-bundle.js를
+ *     인라인한다. 실시간 상태/이벤트(폼 입력, Button emit, watch)가 필요한
+ *     아티팩트에 사용한다. 출력은 ~1MB 규모.
+ *
+ * 렌더러 번들은 패키지 빌드 시 사전 생성되므로 실행 시점에 cwd에서
+ * react/@json-render를 해석할 필요가 없다. 즉, 패키지 전역 설치만 있으면
+ * 어느 디렉터리에서든 동작한다 (무의존 기준선).
  *
  * 사용법:
- *   artifact-build --spec <spec.json> [--out <html파일>] [--validate] [--verbose]
+ *   artifact-build --spec <spec.json> [--out <html파일>] [--validate] [--bundle] [--verbose]
  *   artifact-build --dir ~/artifacts/{slug}   # spec.json 읽기
  *
  * 옵션:
  *   --validate  빌드 없이 spec 검증만 수행한다 (CI/lint용). 종료 코드로 결과 반환.
+ *   --bundle    인터랙티브 모드 — React 번들을 인라인한다 (기본: 정적 모드).
  *   --verbose   단계별 소요 시간을 출력한다.
  *
  * 검증 범위 (빌드 성공 = 구조적 오류 없음):
@@ -49,7 +61,7 @@ function fail(message: string, hint?: string): never {
 //   - 값 플래그 중복 지정 실패 (불리언 플래그는 중복 허용 — 멱등)
 //   - 짧은 플래그는 결합 가능 (-hV 등, 문자별 해석)
 const VALUE_FLAGS = new Set(['spec', 'dir', 'out']);
-const BOOLEAN_FLAGS = new Set(['validate', 'verbose', 'help', 'version']);
+const BOOLEAN_FLAGS = new Set(['validate', 'verbose', 'help', 'version', 'bundle']);
 const SHORT_FLAGS: Record<string, string> = { h: 'help', V: 'version' };
 
 const args: Record<string, string | true> = {};
@@ -149,7 +161,7 @@ if (args.help || args.h) {
   console.log(`artifact-build — spec 아티팩트를 정적 html로 빌드한다.
 
 사용법:
-  artifact-build --spec <spec.json> [--out <html파일>] [--validate] [--verbose]
+  artifact-build --spec <spec.json> [--out <html파일>] [--validate] [--bundle] [--verbose]
   artifact-build --dir ~/artifacts/{slug}   # spec.json 읽기
 
 옵션:
@@ -157,6 +169,11 @@ if (args.help || args.h) {
   --dir <디렉터리> spec.json이 들어 있는 디렉터리
   --out <파일>     출력 html 경로 (기본: ~/artifacts/_preview/{이름}.html)
   --validate       빌드 없이 spec 검증만 수행한다 (CI/lint용). 종료 코드로 결과 반환.
+  --bundle         인터랙티브 모드 — React 번들을 인라인한다.
+                   기본은 정적 모드(React 번들 없음, 수십 KB). 폼 입력($bindState),
+                   Button 이벤트 등 실시간 상호작용이 필요한 아티팩트에만 사용한다.
+                   정적 렌더가 불가능한 요소를 만나면 정적 모드는 빌드 실패하고
+                   --bundle을 안내한다 (조용한 폴백 없음).
   --verbose        단계별 소요 시간을 출력한다.
   --help, -h       이 도움말을 출력한다.
   --version, -V    package.json 버전을 출력한다.
@@ -199,7 +216,7 @@ if (args.dir) {
 if (!specFile || !fs.existsSync(specFile)) {
   fail(
     'spec 파일을 찾을 수 없습니다.',
-    '사용법: artifact-build --spec <spec.json> [--out <html>] [--validate] [--verbose] | --dir <디렉터리>'
+    '사용법: artifact-build --spec <spec.json> [--out <html>] [--validate] [--bundle] [--verbose] | --dir <디렉터리>'
   );
 }
 
@@ -618,22 +635,31 @@ step('mkdir', () => {
   }
 });
 
-// ── 6단계: 조립 (렌더러 번들 + tailwind CSS + spec 인라인) ──────────────
-const html = step('assemble', () => {
-  // 렌더러 번들 — 패키지 빌드 시 사전 생성된 dist/renderer-bundle.js를 인라인.
-  // cwd에서 react/@json-render를 해석하지 않는다 (무의존 기준선).
-  const bundleFile = path.join(pkgRoot, 'dist', 'renderer-bundle.js');
-  if (!fs.existsSync(bundleFile)) {
+// ── 6단계: 조립 (모드 분기 — 정적 템플릿 | React 번들 인라인) ────────────
+const bundleMode = Boolean(args.bundle);
+
+// spec 인라인 — 두 모드 동일하다 (정적 모드에서도 추출/재검증 왕복이 가능해야 한다).
+const specScript = `<script id="spec-data" type="application/json">${specNormalizedRaw.replace(/</g, '\\u003c')}</script>`;
+
+// 정적 렌더 — 기본 모드. 거부되면 빌드 실패 + --bundle 안내 (조용한 폴백 없음).
+let bodyHtml = '';
+let warnings: string[] = [];
+if (!bundleMode) {
+  const result = step(
+    'static-render',
+    () => new StaticRenderer(normalized as unknown as StaticSpec).render()
+  );
+  if (result.rejection) {
     fail(
-      `${bundleFile} 이(가) 없습니다.`,
-      '패키지 빌드 산출물이 손상되었는지 확인하세요. npm run build로 재생성할 수 있다.'
+      `정적 렌더링 거부: ${result.rejection.reason}`,
+      '이 아티팩트는 정적으로 렌더링할 수 없습니다. --bundle 플래그로 인터랙티브 모드를 사용하세요.'
     );
   }
-  const bundleJs = fs
-    .readFileSync(bundleFile, 'utf8')
-    // 인라인 script 태그를 중간에 종료시킬 수 있는 리터럴 시퀀스 이스케이프
-    .replace(/<\/(script)/gi, '<\\/$1');
+  warnings = result.warnings;
+  bodyHtml = result.html;
+}
 
+const html = step('assemble', () => {
   // tailwind CSS — 패키지 빌드 시 사전 생성된 styles.css를 인라인.
   const cssFile = path.join(pkgRoot, 'dist', 'styles.css');
   if (!fs.existsSync(cssFile)) {
@@ -650,7 +676,7 @@ const html = step('assemble', () => {
     (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string
   );
 
-  return `<!DOCTYPE html>
+  const head = `<!DOCTYPE html>
 <html lang="ko">
 <head>
 <meta charset="utf-8">
@@ -658,10 +684,33 @@ const html = step('assemble', () => {
 <title>아티팩트 — ${safeName}</title>
 <style>${tailwindCss}</style>
 </head>
-<body class="bg-white dark:bg-[#0d1017]">
+<body class="bg-white dark:bg-[#0d1017]">`;
+
+  if (bundleMode) {
+    // 렌더러 번들 — 패키지 빌드 시 사전 생성된 dist/renderer-bundle.js를 인라인.
+    // cwd에서 react/@json-render를 해석하지 않는다 (무의존 기준선).
+    const bundleFile = path.join(pkgRoot, 'dist', 'renderer-bundle.js');
+    if (!fs.existsSync(bundleFile)) {
+      fail(
+        `${bundleFile} 이(가) 없습니다.`,
+        '패키지 빌드 산출물이 손상되었는지 확인하세요. npm run build로 재생성할 수 있다.'
+      );
+    }
+    const bundleJs = fs
+      .readFileSync(bundleFile, 'utf8')
+      // 인라인 script 태그를 중간에 종료시킬 수 있는 리터럴 시퀀스 이스케이프
+      .replace(/<\/(script)/gi, '<\\/$1');
+    return `${head}
 <div id="root"></div>
-<script id="spec-data" type="application/json">${specNormalizedRaw.replace(/</g, '\\u003c')}</script>
+${specScript}
 <script>${bundleJs}</script>
+</body>
+</html>`;
+  }
+
+  return `${head}
+${bodyHtml}
+${specScript}
 </body>
 </html>`;
 });
@@ -678,11 +727,18 @@ step('write', () => {
   }
 });
 
+// 판정 로그 (한 줄) — 빌드 로그(stderr)에 남긴다.
+// 정적 렌더 거부(rejection)는 위 fail()에서 빌드 실패로 이미 보고된다.
+console.error(`판정: mode=${bundleMode ? 'bundle' : 'static'} warnings=${warnings.length}`);
+for (const w of warnings) console.error(`  경고: ${w}`);
+
 console.log(
   JSON.stringify({
     preview: outFile,
     sizeKB: Math.round(html.length / 1024),
     validated: true,
+    mode: bundleMode ? 'bundle' : 'static',
+    warnings: warnings.length,
   })
 );
 if (verbose) {
