@@ -99,7 +99,11 @@ const basicSpec = normalizedSpec(
   {
     root: el('Stack', { direction: 'vertical', gap: 16 }, ['text', 'btn']),
     text: el('Text', { content: '본문', variant: 'body' }),
-    btn: el('Button', { label: '누르기' }),
+    // on.press 바인딩이 있는 Button — 정적에서 죽을 emit이므로 press 경고가 난다
+    btn: {
+      ...el('Button', { label: '누르기' }),
+      on: { press: { action: 'setValue', params: { path: '/x', value: 1 } } },
+    },
   },
   'root'
 );
@@ -179,6 +183,45 @@ for (const [type, props] of [
     );
   });
 }
+
+/** watch 상태 감시자 → 거부 + --bundle 안내. 조용히 죽지 않는다. */
+test('거부: watch 상태 감시자 요소', () => {
+  const spec = normalizedSpec(
+    {
+      r: el('Stack', {}, ['t']),
+      t: {
+        type: 'Text',
+        props: { content: '본문', variant: 'body' },
+        watch: { '/x': { action: 'setState', params: {} } },
+      },
+    },
+    'r',
+    { x: 0 }
+  );
+  const r = build(spec);
+  assert.notEqual(r.code, 0, `exit 0이 나오면 안 됨\nstderr: ${r.err}`);
+  assert.ok(r.err.includes('정적 렌더링 거부'), `stderr에 거부 메시지가 없음:\n${r.err}`);
+  assert.ok(r.err.includes('watch'), `stderr에 watch 언급이 없음:\n${r.err}`);
+  assert.ok(
+    r.err.includes('--bundle 플래그로 인터랙티브 모드를 사용하세요'),
+    `--bundle 안내가 없음:\n${r.err}`
+  );
+});
+
+/** Button 오탐 방지: on.press 바인딩이 없으면 경고 없음. */
+test('경고 없음: on.press 없는 Button은 경고하지 않는다', () => {
+  const spec = normalizedSpec(
+    {
+      r: el('Stack', {}, ['b']),
+      b: el('Button', { label: '눌러' }),
+    },
+    'r'
+  );
+  const r = build(spec);
+  assert.equal(r.code, 0, `stderr: ${r.err}`);
+  const j = outJson(r);
+  assert.equal(j.warnings, 0, `warnings가 0이 아님:\n${r.err}`);
+});
 
 /** 표시 전용 폼 입력(리터럴 값) → 정적 스냅샷 + 경고. */
 test('경고: 표시 전용 폼 입력은 정적 스냅샷', () => {

@@ -7,13 +7,15 @@
  *     (단일 출처 — 포팅하지 않는다). react 렌더러와의 시맨틱 드리프트를 막는다.
  *   - 인터랙션 매트릭스:
  *       - 폼 입력(TextInput/Textarea/Select/Checkbox) + $bindState → 거부(빌드 실패, --bundle 안내)
+ *       - watch 상태 감시자 → 거부(빌드 실패, --bundle 안내)
  *       - 표시 전용 폼 입력(리터럴 값) → 정적 렌더 + 경고
- *       - Button press / LinkButton click 이벤트 → 죽은 코드 → 경고 + 정적 렌더
- *         (LinkButton의 href는 정적에서도 동작한다)
+ *       - Button press / LinkButton click 이벤트(on 바인딩이 있을 때) → 죽은 코드
+ *         → 경고 + 정적 렌더(LinkButton의 href는 정적에서도 동작한다)
  *       - Chart → 빌드 타임 SVG(staticChart.ts)
  *       - Mermaid → CDN 부트스트랩 + 오프라인 폴백(<pre> 원문)
  *       - HtmlEmbed → iframe srcdoc + 바닐라 JS 자동 높이
- *   - 결정론: 같은 spec + 같은 렌더러 버전 → 바이트 동일 출력.
+ *   - 결정론: 같은 spec + 같은 렌더러 버전 → 바이트 동일 출력
+ *     (페이지 제목은 spec 파일명에서 파생되므로 파일명까지 동일해야 한다).
  *     Math.random(), Date.now() 같은 비결정 요소를 쓰지 않는다.
  */
 
@@ -178,6 +180,19 @@ export class StaticRenderer {
       return null;
     }
 
+    // watch — 런타임 상태 감시자. 정적 모드에서는 실행되지 않으므로 거부한다
+    // (조용한 폴백 없음 — --bundle 안내). 렌더되는 요소에만 검사한다.
+    if (element.watch !== undefined) {
+      this.rejection = {
+        elementKey,
+        type: element.type,
+        reason:
+          `"${elementKey}"(${element.type})에 watch 상태 감시자가 있습니다. ` +
+          `watch는 정적 모드에서 실행되지 않습니다 — --bundle 플래그로 인터랙티브 모드를 사용하세요.`,
+      };
+      return null;
+    }
+
     const rawProps = element.props ?? {};
     const resolvedProps = resolveElementProps(rawProps, ctx) as Record<string, unknown>;
     const bindings = resolveBindings(rawProps, ctx);
@@ -290,7 +305,7 @@ export class StaticRenderer {
       case 'Text':
         return this.renderText(props);
       case 'Button':
-        return this.renderButton(elementKey, props);
+        return this.renderButton(elementKey, props, element.on);
       case 'TextInput':
         return this.renderTextInput(props);
       case 'Textarea':
@@ -399,11 +414,18 @@ export class StaticRenderer {
     }
   }
 
-  private renderButton(elementKey: string, props: Record<string, unknown>): string {
-    // ArtifactSpecRenderer.tsx Button과 동일 클래스. press 이벤트는 정적에서 죽은 코드 → 경고.
-    this.warn(
-      `"${elementKey}"(Button)의 press 이벤트는 정적 모드에서 동작하지 않습니다 — 인터랙션이 필요하면 --bundle 플래그를 사용하세요.`
-    );
+  private renderButton(
+    elementKey: string,
+    props: Record<string, unknown>,
+    on: Record<string, unknown> | undefined
+  ): string {
+    // ArtifactSpecRenderer.tsx Button과 동일 클래스. on.press 바인딩이 있으면
+    // 정적에서 죽을 emit이므로 경고. 바인딩이 없으면 죽을 것도 없다(오탐 방지).
+    if (on && on.press !== undefined) {
+      this.warn(
+        `"${elementKey}"(Button)의 press 이벤트는 정적 모드에서 동작하지 않습니다 — 인터랙션이 필요하면 --bundle 플래그를 사용하세요.`
+      );
+    }
     const variants: Record<string, string> = {
       primary:
         'bg-[#2563eb] text-white hover:bg-[color-mix(in_oklab,#2563eb_85%,black)] dark:bg-[#3b82f6] dark:hover:bg-[color-mix(in_oklab,#3b82f6_85%,white)]',

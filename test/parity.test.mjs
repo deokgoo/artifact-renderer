@@ -175,16 +175,13 @@ test('React SSR과 StaticRenderer 출력 패리티 (정규화 기준)', async ()
   assert.equal(staticHtml, reactHtml, 'React SSR과 정적 렌더 출력이 다르다');
 });
 
-test('정적 렌더 경고 세트: Button press ×2 + 표시 전용 폼 ×6 (픽스처 고정)', () => {
+test('정적 렌더 경고 세트: 표시 전용 폼 ×6 (픽스처 고정)', () => {
   const { StaticRenderer } = require(path.join(buildDir, 'staticRenderer.js'));
   const result = new StaticRenderer(structuredClone(spec)).render();
-  // Button은 React가 on.press 유무와 관계없이 onClick={() => emit('press')}를
-  // 항상 배선한다(ArtifactSpecRenderer.tsx:439) — 정적에서 죽은 코드이므로
-  // 무조건 경고. LinkButton click 경고는 on.click이 있을 때만(픽스처는 없음).
+  // Button press 경고는 on.press 바인딩이 있을 때만 난다 — 픽스처 Button은
+  // on이 없으므로 경고 없음(LinkButton click 경고도 on.click이 있을 때만).
   // 폼 입력 6종(TextInput×2, Textarea, Select, Checkbox×2)은 표시 전용 경고.
   const expected = [
-    '"button"(Button)의 press 이벤트는 정적 모드에서 동작하지 않습니다 — 인터랙션이 필요하면 --bundle 플래그를 사용하세요.',
-    '"buttonDisabled"(Button)의 press 이벤트는 정적 모드에서 동작하지 않습니다 — 인터랙션이 필요하면 --bundle 플래그를 사용하세요.',
     '"input"(TextInput)는 표시 전용 폼 입력입니다 — 정적 모드에서는 값이 변하지 않습니다. 인터랙션이 필요하면 --bundle 플래그를 사용하세요.',
     '"inputTyped"(TextInput)는 표시 전용 폼 입력입니다 — 정적 모드에서는 값이 변하지 않습니다. 인터랙션이 필요하면 --bundle 플래그를 사용하세요.',
     '"textarea"(Textarea)는 표시 전용 폼 입력입니다 — 정적 모드에서는 값이 변하지 않습니다. 인터랙션이 필요하면 --bundle 플래그를 사용하세요.',

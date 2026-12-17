@@ -8,7 +8,7 @@
 import { createRoot } from 'react-dom/client';
 import { ArtifactSpecRenderer } from './index';
 
-// spec 임베드는 id="artifact-renderer-spec" (0.1.9+ 형식, data-version/data-sha256 속성).
+// spec 임베드는 id="artifact-renderer-spec" (data-version/data-sha256 속성 형식).
 // 구버전 html의 id="spec-data"도 읽는다 (하위 호환 — 구버전 출력 html이 깨지지 않게).
 const data =
   document.getElementById('artifact-renderer-spec') ?? document.getElementById('spec-data');
