@@ -322,10 +322,19 @@ if (extractMode) {
       '무결성을 검증할 수 없다. artifact-build로 빌드한 html이 아니다.'
     );
   }
-  // </script> 이스케이프 원복(<\/ → </) 후 sha256 검증.
-  // 원본 spec JSON(JSON.stringify 산출물)에는 <\/ 시퀀스가 존재할 수 없으므로
-  // (JSON.stringify는 / 를 이스케이프하지 않는다) 원복은 모호하지 않다.
-  const unescaped = tagMatch[1].replace(/<\\\//g, '</');
+  // \u003c 이스케이프 원복 후 sha256 검증. 원복은 JSON parse/stringify 왕복으로 한다:
+  // JSON.parse가 \u003c → < 와 리터럴 \\u003c → \u003c 를 정확히 원복하고,
+  // specNormalizedRaw는 JSON.stringify 산출물이라 stringify(parse(E))는 원본과
+  // 바이트 동일하다. 단순 정규식 원복은 리터럴 \\u003c 시퀀스와 모호하다.
+  let unescaped: string;
+  try {
+    unescaped = JSON.stringify(JSON.parse(tagMatch[1]));
+  } catch {
+    fail(
+      'spec 무결성 검증 실패 (sha256 불일치).',
+      'html에 임베드된 spec이 변조되었거나 손상되었을 수 있다. html을 다시 빌드하세요.'
+    );
+  }
   const actualSha = crypto.createHash('sha256').update(unescaped, 'utf8').digest('hex');
   if (actualSha !== shaAttr[1]) {
     fail(
@@ -784,11 +793,13 @@ const bundleMode = Boolean(args.bundle);
 // 형식: <script type="application/json" id="artifact-renderer-spec"
 //        data-version="..." data-sha256="...">정규화 spec JSON</script>
 // data-sha256은 정규화 spec(specNormalizedRaw)의 sha256 — 추출 시 무결성 검증에 쓴다.
-// </script> 리터럴 시퀀스가 스크립트 태그를 중간에 종료시키지 않도록 </ 를 <\/ 로
-// 이스케이프한다. JSON에서 \/ 는 / 의 유효한 이스케이프이므로 파싱 시 원복된다
-// (왕복 동일성 보장).
+// < 전체를 \u003c로 이스케이프한다. </ 만 이스케이프해서는 불충분하다: HTML 스크립트
+// 데이터 이중 이스케이프 규칙에서 spec 문자열에 <!-- 뒤 <script가 있고 -->로 닫히지
+// 않으면 임베드 블록의 실제 </script>가 스크립트 태그를 닫지 못한다(정적: spec
+// consumers 깨짐, bundle: 번들 스크립트까지 삼켜 빈 페이지). \u003c는 JSON에서 <의
+// 유효한 이스케이프이므로 파싱 시 원복된다(왕복 동일성 보장).
 const specSha256 = crypto.createHash('sha256').update(specNormalizedRaw, 'utf8').digest('hex');
-const specEscaped = specNormalizedRaw.replace(/<\//g, '<\\/');
+const specEscaped = specNormalizedRaw.replace(/</g, '\\u003c');
 const specScript = `<script type="application/json" id="artifact-renderer-spec" data-version="${readRendererVersion()}" data-sha256="${specSha256}">${specEscaped}</script>`;
 
 // 정적 렌더 — 기본 모드. 거부되면 빌드 실패 + --bundle 안내 (조용한 폴백 없음).

@@ -447,7 +447,8 @@ test('결정성: 동일 spec으로 두 번 빌드 → 바이트 동일 출력', 
 function embeddedSpec(html) {
   const m = html.match(SPEC_SCRIPT_RE);
   assert.ok(m, 'html에 artifact-renderer-spec 스크립트가 없음');
-  return { version: m[1], sha: m[2], json: m[3].replace(/<\\\//g, '</') };
+  // \u003c 이스케이프 원복: JSON parse/stringify 왕복 (CLI 추출과 동일 기준)
+  return { version: m[1], sha: m[2], raw: m[3], json: JSON.stringify(JSON.parse(m[3])) };
 }
 
 test('왕복: 정적 빌드 → 추출 --out → 임베드 spec과 바이트 동일', () => {
@@ -511,13 +512,49 @@ test('왕복: </script> 시퀀스가 포함된 spec도 무결성 유지', () => 
   const r = build(spec);
   const j = outJson(r);
   const html = fs.readFileSync(j.preview, 'utf8');
-  // 임베드 시 <\/ 로 이스케이프되었어야 한다 (스크립트 태그 중간 종료를 막음)
-  assert.ok(html.includes('a<\\/script>b'), 'HTML 이스케이프가 적용되지 않음');
+  // 임베드 시 < 전체가 \u003c로 이스케이프되었어야 한다 (스크립트 태그 중간 종료 방지)
+  assert.ok(html.includes('a\\u003c/script>b'), 'HTML 이스케이프가 적용되지 않음');
   const emb = embeddedSpec(html);
   assert.deepEqual(JSON.parse(emb.json), spec);
   const er = run(['--extract-spec', j.preview]);
   assert.equal(er.code, 0, `stderr: ${er.err}`);
   assert.deepEqual(JSON.parse(er.out), spec);
+});
+
+test('escape: <!-- + <script> 문자열 spec — 정적/bundle 양쪽 임베드 온전', () => {
+  // HTML 스크립트 데이터 이중 이스케이프 규칙: <!-- 뒤 <script가 있으면
+  // </script 이스케이프만으로는 임베드 블록이 깨진다 (bundle에서는 빈 페이지).
+  // < 전체 \u003c 이스케이프가 이를 방지한다.
+  const spec = normalizedSpec(
+    {
+      r: el('Stack', {}, ['t']),
+      t: el('Text', { content: '<!-- <script> example code', variant: 'body' }),
+    },
+    'r'
+  );
+  for (const extra of [[], ['--bundle']]) {
+    const r = build(spec, extra);
+    const j = outJson(r);
+    const html = fs.readFileSync(j.preview, 'utf8');
+    const emb = embeddedSpec(html);
+    // spec script 원문에 리터럴 < 가 없으면 파서가 태그를 중간에 끊을 수 없다
+    assert.ok(!emb.raw.includes('<'), 'spec script 원문에 리터럴 < 이 있음');
+    // textContent 기준 소비: JSON 파싱 성공 + 내용 동일
+    assert.deepEqual(JSON.parse(emb.json), spec);
+    // 추출 왕복도 동일
+    const er = run(['--extract-spec', j.preview]);
+    assert.equal(er.code, 0, `stderr: ${er.err}`);
+    assert.deepEqual(JSON.parse(er.out), spec);
+    if (extra.includes('--bundle')) {
+      // bundle 스크립트가 spec script에 삼켜지지 않고 별도 script로 존재
+      const specEnd = html.indexOf('</script>', html.indexOf('artifact-renderer-spec'));
+      assert.ok(specEnd > 0, 'spec script 종료를 찾을 수 없음');
+      assert.ok(
+        html.slice(specEnd).includes('createRoot'),
+        'bundle script가 spec script 뒤에 없음 (삼켜짐)'
+      );
+    }
+  }
 });
 
 // ── spec 무결성/버전 ──────────────────────────────────────────────────────
