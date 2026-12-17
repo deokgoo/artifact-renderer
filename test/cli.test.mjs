@@ -741,13 +741,27 @@ test('--help 출력', () => {
   assert.ok(r.out.includes('artifact-build'));
 });
 
-test('빌드 출력 html에 spec 인라인', (t) => {
+test('빌드 출력 html에 spec 인라인 (artifact-renderer-spec 형식)', (t) => {
   const outFile = path.join(tmp, 'built.html');
   const r = run(['--spec', writeSpec(validSpec), '--out', outFile]);
   assert.equal(r.code, 0, r.err);
   const html = fs.readFileSync(outFile, 'utf8');
-  assert.ok(html.includes('id="spec-data"'));
+  assert.ok(html.includes('id="artifact-renderer-spec"'));
+  assert.ok(html.includes('data-version='));
+  assert.ok(html.includes('data-sha256='));
   assert.ok(html.includes('제목'));
+  // 임베드된 JSON이 입력 spec(정규화)과 파싱 동일해야 한다
+  const m = html.match(
+    /<script\b[^>]*\bid="artifact-renderer-spec"[^>]*>([\s\S]*?)<\/script>/
+  );
+  assert.ok(m, 'spec 스크립트 태그를 찾을 수 없음');
+  const embedded = JSON.parse(m[1].replace(/<\\\//g, '</'));
+  // 정규화는 리프 요소의 생략된 children을 빈 배열로 채운다 — 기대값도 동일하게 정규화
+  const expected = JSON.parse(JSON.stringify(validSpec));
+  for (const e of Object.values(expected.elements)) {
+    if (e.children === undefined) e.children = [];
+  }
+  assert.deepEqual(embedded, expected);
 });
 
 // ── 패키지 메타데이터 (0.1.6 정리 항목 회귀) ──────────────────────────────
