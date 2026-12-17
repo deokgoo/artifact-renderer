@@ -81,9 +81,10 @@ function escapeHtml(s: string): string {
     .replace(/"/g, '&quot;');
 }
 
-/** 속성 값 이스케이프 — 따옴표/태그/ampersand 모두 안전 처리(srcdoc 포함). */
+/** 속성 값 이스케이프 — 따옴표/태그/ampersand 모두 안전 처리(srcdoc 포함).
+ *  단일 따옴표는 &#x27;로 이스케이프한다(React SSR 출력과 동일). */
 function escapeAttr(s: string): string {
-  return escapeHtml(s).replace(/'/g, '&#39;');
+  return escapeHtml(s).replace(/'/g, '&#x27;');
 }
 
 /** style 속성 생성 — undefined/null 값은 건너뛴다(React style 객체와 동일 효과). */
@@ -422,12 +423,13 @@ export class StaticRenderer {
   private renderTextInput(props: Record<string, unknown>): string {
     // ArtifactSpecRenderer.tsx TextInput과 동일(바인딩 없는 표시 전용 스냅샷).
     const label = typeof props.label === 'string' && props.label ? `<span class="${cls('text-sm font-medium', C.text)}">${escapeHtml(props.label)}</span>` : '';
-    const type = props.type == null ? 'text' : String(props.type);
+    // React는 type={props.type} — undefined면 속성 자체가 없다(기본값 채우지 않음).
+    const typeAttr = props.type == null ? '' : ` type="${escapeAttr(String(props.type))}"`;
     const value = props.value == null ? '' : String(props.value);
     const placeholder = props.placeholder == null ? '' : ` placeholder="${escapeAttr(String(props.placeholder))}"`;
     return (
       `<label class="flex w-full flex-col gap-1.5">${label}` +
-      `<input type="${escapeAttr(type)}" value="${escapeAttr(value)}"${placeholder} class="${cls('w-full rounded-lg border', C.border, 'bg-white px-3 py-2 text-sm outline-none focus:border-[#2563eb] dark:bg-[#1a1d24]', C.text)}" />` +
+      `<input${typeAttr} value="${escapeAttr(value)}"${placeholder} class="${cls('w-full rounded-lg border', C.border, 'bg-white px-3 py-2 text-sm outline-none focus:border-[#2563eb] dark:bg-[#1a1d24]', C.text)}" />` +
       `</label>`
     );
   }
@@ -439,7 +441,7 @@ export class StaticRenderer {
     const placeholder = props.placeholder == null ? '' : ` placeholder="${escapeAttr(String(props.placeholder))}"`;
     return (
       `<label class="flex w-full flex-col gap-1.5">${label}` +
-      `<textarea${rows} class="${cls('w-full resize-y rounded-lg border', C.border, 'bg-white px-3 py-2 text-sm outline-none focus:border-[#2563eb] dark:bg-[#1a1d24]', C.text)}">${escapeHtml(value)}</textarea>` +
+      `<textarea${rows}${placeholder} class="${cls('w-full resize-y rounded-lg border', C.border, 'bg-white px-3 py-2 text-sm outline-none focus:border-[#2563eb] dark:bg-[#1a1d24]', C.text)}">${escapeHtml(value)}</textarea>` +
       `</label>`
     );
   }
@@ -467,7 +469,7 @@ export class StaticRenderer {
     const label = props.label == null ? '' : String(props.label);
     return (
       `<label class="flex cursor-pointer items-center gap-2">` +
-      `<input type="checkbox"${checkedAttr} class="h-4 w-4 accent-[#2563eb]" />` +
+      `<input type="checkbox" class="h-4 w-4 accent-[#2563eb]"${checkedAttr} />` +
       `<span class="${cls('text-sm', C.text)}">${escapeHtml(label)}</span>` +
       `</label>`
     );
@@ -492,7 +494,7 @@ export class StaticRenderer {
     const value = props.value == null ? '' : String(props.value);
     const hint = typeof props.hint === 'string' && props.hint ? `<div class="${cls('mt-0.5 text-xs', C.muted)}">${escapeHtml(props.hint)}</div>` : '';
     return (
-      `<div class="${cls('rounded-md border p-4', C.border, C.surface)}">` +
+      `<div class="${cls('rounded-md border', C.border, 'p-4', C.surface)}">` +
       `<div class="${cls('text-xs font-medium uppercase tracking-wide', C.muted)}">${escapeHtml(label)}</div>` +
       `<div class="${cls('mt-1 text-2xl font-bold tracking-tight', C.text)}">${escapeHtml(value)}</div>` +
       hint +
@@ -586,8 +588,8 @@ export class StaticRenderer {
     }
     const variants: Record<string, string> = {
       primary: 'bg-[#2563eb] text-white hover:bg-[#1d4ed8]',
-      secondary: `border ${C.border} bg-white ${C.text} hover:bg-[#f3f4f6]`,
-      ghost: `${C.muted} hover:bg-[#f3f4f6]`,
+      secondary: `border ${C.border} bg-white ${C.text} hover:bg-[#f3f4f6] dark:bg-[#1a1d24]`,
+      ghost: `${C.muted} hover:bg-[#f3f4f6] dark:hover:bg-[#2d3139]`,
     };
     const href = props.href == null ? '#' : String(props.href);
     const label = props.label == null ? '' : String(props.label);
@@ -662,13 +664,24 @@ export class StaticRenderer {
     // ArtifactSpecRenderer.tsx HtmlEmbedView와 동일: sandboxed srcdoc iframe.
     // 정적 모드에서는 file:// 폴백 분기 없이 iframe srcdoc을 항상 출력한다.
     const html = typeof props.html === 'string' ? props.html : '';
-    const height = typeof props.height === 'number' ? props.height : 400;
-    const title = typeof props.title === 'string' && props.title ? props.title : 'embed';
+    const height = typeof props.height === 'number' ? props.height : undefined;
+    const styleHeight = height ?? 400;
+    const title =
+      typeof props.title === 'string' && props.title
+        ? props.title
+        : typeof props.caption === 'string' && props.caption
+          ? props.caption
+          : '임베드된 html';
     const caption = typeof props.caption === 'string' && props.caption ? `<figcaption class="${cls('mt-1.5 text-xs', C.muted)}">${escapeHtml(props.caption)}</figcaption>` : '';
+    // height prop이 없으면 srcdoc에 auto-height 보고 스크립트를 주입한다
+    // (HtmlEmbedView의 srcdoc 조립과 동일 — 페이지 수준 리스너는 EMBED_AUTO_HEIGHT_SCRIPT).
+    const srcdoc = height
+      ? html
+      : `${html}\n<script>\n(function(){\n  function report(){\n    try {\n      parent.postMessage({ type: 'artifact-embed-height', height: document.documentElement.scrollHeight }, '*');\n    } catch (e) {}\n  }\n  if (document.readyState === 'loading') {\n    document.addEventListener('DOMContentLoaded', report);\n  } else { report(); }\n  window.addEventListener('load', report);\n  if (typeof ResizeObserver !== 'undefined') {\n    new ResizeObserver(report).observe(document.documentElement);\n  }\n})();\n</script>`;
     this.needsEmbedScript = true;
     return (
       `<figure class="w-full">` +
-      `<iframe srcdoc="${escapeAttr(html)}" sandbox="allow-scripts" title="${escapeAttr(title)}" class="w-full rounded-xl border-0" style="height:${height}px" loading="lazy"></iframe>` +
+      `<iframe title="${escapeAttr(title)}" srcdoc="${escapeAttr(srcdoc)}" sandbox="allow-scripts" style="height:${styleHeight}px" class="${cls('w-full rounded-xl border', C.border, 'bg-white dark:bg-[#1a1d24]')}"></iframe>` +
       caption +
       `</figure>`
     );
