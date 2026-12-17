@@ -68,6 +68,14 @@ See `--help` for options. Output is a single HTML file with everything inlined.
 - **Mermaid is loaded from CDN** (`mermaid@11.12.0` via jsdelivr) only when a spec actually contains a Mermaid component. Artifacts without Mermaid are fully offline.
 - **HtmlEmbed** lets a spec embed raw HTML in a sandboxed iframe (`srcdoc`, `allow-scripts` only), with automatic height sync.
 
+### Rendering modes
+
+- **Static rendering (default).** The output HTML contains no React bundle — only Tailwind CSS and statically rendered markup are inlined. Measured on a typical spec: ~22KB static vs ~981KB bundled. Charts render as build-time SVG; Mermaid emits a `<pre>` fallback with the original chart text plus a CDN bootstrap script (the original stays visible if the CDN fails).
+- **`--bundle` (interactive mode).** Inlines the React bundle (~1MB) and renders at runtime in the browser. Use it for artifacts that need state coupling (`$bindState` form bindings) or real-time interactivity.
+- **No silent fallback.** When static rendering is not possible, the build fails with guidance to use `--bundle`. Form inputs with `$bindState` bindings are rejected in static mode (they work with `--bundle`). Display-only form inputs (literal values) render as static snapshots with a warning. Button `press` / LinkButton `click` events are dead code in static mode and are logged as warnings (LinkButton's `href` still works).
+- **Determinism.** Same spec + same renderer version → byte-identical output (the page title is derived from the spec file name, so the file name must match too).
+- **Spec embedding & extraction.** The output HTML embeds the normalized spec in `<script type="application/json" id="artifact-renderer-spec" data-version="..." data-sha256="...">`. `artifact-build --extract-spec <html> [--out <spec.json>]` extracts it with sha256 integrity verification and full re-validation (version mismatch → warn and continue, schema violation → reject).
+
 ## Library usage (React apps)
 
 ```bash
@@ -105,7 +113,7 @@ content: [
 
 Props are defined as zod schemas in `artifactCatalog` (exported), so you can validate LLM-generated specs before rendering.
 
-## Component catalog (18)
+## Component catalog (19)
 
 | Component | Purpose |
 |---|---|
@@ -175,7 +183,7 @@ src/
   cli.ts             # artifact-build CLI
   cliEntry.tsx       # renderer bundle entry (pre-bundled into the CLI)
   ArtifactSpecRenderer.tsx
-  artifactCatalog.ts # zod schemas for the 18 components
+  artifactCatalog.ts # zod schemas for the 19 components
 dist/                # build output (published to npm)
 ```
 

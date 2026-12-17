@@ -68,6 +68,14 @@ open preview.html
 - **Mermaid는 CDN에서 로드**됩니다(`mermaid@11.12.0`, jsdelivr 경유) — spec에 실제로 Mermaid 컴포넌트가 있을 때만. Mermaid 없는 아티팩트는 완전 오프라인.
 - **HtmlEmbed**는 spec이 샌드박스 iframe(`srcdoc`, `allow-scripts` 전용)에 원시 HTML을 삽입할 수 있게 하며, 높이 자동 동기화를 지원합니다.
 
+### 렌더링 모드
+
+- **정적 렌더링 (기본).** 출력 HTML에 React 번들이 들어가지 않는다 — Tailwind CSS와 정적으로 렌더링된 마크업만 인라인된다. typical spec 기준 실측: 정적 ~22KB vs 번들 ~981KB. Chart는 빌드 시점 SVG로, Mermaid는 원문 차트 텍스트 `<pre>` 폴백 + CDN 부트스트랩 스크립트로 렌더링된다(CDN 실패 시에도 원문이 보인다).
+- **`--bundle` (인터랙티브 모드).** React 번들(~1MB)을 인라인해 브라우저에서 런타임 렌더링한다. 상태 연동(폼 입력의 `$bindState` 바인딩)이나 실시간 인터랙션이 필요한 아티팩트에 사용한다.
+- **조용한 폴백 없음.** 정적으로 렌더링할 수 없으면 빌드가 실패하고 `--bundle` 사용을 안내한다. `$bindState` 바인딩 폼 입력은 정적 모드에서 거부된다(`--bundle`에서는 동작). 표시 전용 폼 입력(리터럴 값)은 경고와 함께 정적 스냅샷으로 렌더링된다. Button `press` / LinkButton `click` 이벤트는 정적 모드에서 죽은 코드이므로 경고가 기록된다(LinkButton의 `href`는 정적에서도 동작).
+- **결정성.** 동일 spec + 동일 렌더러 버전 → 바이트 동일 출력(페이지 제목은 spec 파일명에서 파생되므로 파일명까지 동일해야 한다).
+- **spec 임베드/추출.** 출력 HTML은 정규화 spec을 `<script type="application/json" id="artifact-renderer-spec" data-version="..." data-sha256="...">`에 임베드한다. `artifact-build --extract-spec <html> [--out <spec.json>]`으로 sha256 무결성 검증 + 전체 재검증을 거쳐 추출한다(버전 불일치 → 경고 후 계속, 스키마 위반 → 거부).
+
 ## 라이브러리 사용법 (React 앱)
 
 ```bash
@@ -105,7 +113,7 @@ content: [
 
 props는 export된 `artifactCatalog`에 zod 스키마로 정의되어 있으므로, LLM이 생성한 spec을 렌더링 전에 검증할 수 있습니다.
 
-## 컴포넌트 카탈로그 (18종)
+## 컴포넌트 카탈로그 (19종)
 
 | 컴포넌트 | 용도 |
 |---|---|
@@ -175,7 +183,7 @@ src/
   cli.ts             # artifact-build CLI
   cliEntry.tsx       # 렌더러 번들 진입점 (CLI에 사전 번들됨)
   ArtifactSpecRenderer.tsx
-  artifactCatalog.ts # 18개 컴포넌트의 zod 스키마
+  artifactCatalog.ts # 19개 컴포넌트의 zod 스키마
 dist/                # 빌드 출력물 (npm에 게시)
 ```
 

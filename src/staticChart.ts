@@ -1,0 +1,432 @@
+/**
+ * staticChart — Chart 컴포넌트의 빌드 시점 SVG 렌더러.
+ *
+ * React 렌더러(ArtifactSpecRenderer.tsx ChartView)의 chart.js 동작을
+ * 정적 SVG로 이식한다. 범주/수치 축, nice tick, 팔레트 사이클링,
+ * colorByValue(양수 초록/음수 빨강), doughnut cutout, 가로 막대를 지원한다.
+ *
+ * chart.js와의 의도적 차이:
+ *   - line의 tension 0.3(곡선 보간)은 직선 polyline으로 대체한다.
+ *   - 애니메이션/호버는 없다(정적 스냅샷).
+ */
+
+export interface ChartSeries {
+  label: string;
+  data: number[];
+  color?: string;
+}
+
+export interface ChartProps {
+  type: 'line' | 'bar' | 'doughnut';
+  labels: string[];
+  series: ChartSeries[];
+  horizontal?: boolean;
+  colorByValue?: boolean;
+  cutout?: string;
+  ySuffix?: string;
+  height?: number;
+  caption?: string;
+}
+
+export interface ChartRenderResult {
+  svg: string;
+  warnings: string[];
+}
+
+export const LINE_PALETTE = [
+  '#2563eb',
+  '#dc2626',
+  '#16a34a',
+  '#d97706',
+  '#7c3aed',
+  '#0891b2',
+  '#db2777',
+  '#65a30d',
+];
+
+const MUTED = 'text-[#6b7280] dark:text-[#9ca3af]';
+
+export function escapeXml(s: string): string {
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+/** 눈금 수치 포맷: 부동소수점 노이즈 제거 후 최단 표기 */
+export function formatNum(v: number): string {
+  if (!Number.isFinite(v)) return String(v);
+  const r = Number(v.toFixed(6));
+  return String(r);
+}
+
+/** chart.js 스타일 nice tick 생성 (기본 ~5개) */
+export function niceTicks(min: number, max: number, count = 5): number[] {
+  if (min === 0 && max === 0) return [0];
+  if (min === max) {
+    min -= 1;
+    max += 1;
+  }
+  const range = max - min;
+  const step0 = range / count;
+  const mag = Math.pow(10, Math.floor(Math.log10(step0)));
+  const norm = step0 / mag;
+  const step = (norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 5 ? 5 : 10) * mag;
+  const start = Math.floor(min / step) * step;
+  const end = Math.ceil(max / step) * step;
+  const ticks: number[] = [];
+  for (let v = start; v <= end + step / 2; v += step) {
+    ticks.push(Number((Math.round(v / step) * step).toPrecision(12)));
+  }
+  return ticks;
+}
+
+// ── 레이아웃 상수 (viewBox 좌표계) ────────────────────────────────────────
+const VB_W = 600;
+const M_TOP = 10;
+const M_RIGHT = 10;
+const M_BOTTOM = 24;
+const M_LEFT = 46;
+const M_LEFT_HBAR = 84; // 가로 막대: 카테고리 라벨이 왼쪽에 붙는다
+
+interface Domain {
+  min: number;
+  max: number;
+}
+
+/** 수치 도메인: 모든 시리즈 데이터 + 0 포함 (bar/colorByValue 기준선) */
+function valueDomain(series: ChartSeries[]): Domain {
+  let min = 0;
+  let max = 0;
+  for (const s of series) {
+    for (const v of s.data) {
+      if (!Number.isFinite(v)) continue;
+      if (v < min) min = v;
+      if (v > max) max = v;
+    }
+  }
+  return { min, max };
+}
+
+/** x축 카테고리 라벨: chart.js maxTicksLimit 8과 동일하게 간격 생략 */
+function tickIndices(n: number, limit = 8): number[] {
+  if (n <= limit) return Array.from({ length: n }, (_, i) => i);
+  const stride = Math.ceil(n / limit);
+  const out: number[] = [];
+  for (let i = 0; i < n; i += stride) out.push(i);
+  // 마지막 라벨이 잘리는 경우를 방지: 마지막 인덱스를 항상 포함
+  if (out[out.length - 1] !== n - 1 && n - out[out.length - 1] >= stride / 2) out.push(n - 1);
+  return out;
+}
+
+// ── 축/그리드 헬퍼 ────────────────────────────────────────────────────────
+
+const TICK_FONT = 'font-size="10"';
+const TICK_FILL = '#6b7280';
+const GRID_STROKE = 'rgba(0,0,0,0.06)';
+
+/** 가로 그리드 + y축(수치) 눈금 라벨. valueToY: 수치 → viewBox y */
+function renderValueAxis(
+  ticks: number[],
+  valueToY: (v: number) => number,
+  suffix: string,
+  plotW: number
+): string {
+  const parts: string[] = [];
+  for (const t of ticks) {
+    const y = valueToY(t);
+    parts.push(
+      `<line x1="0" x2="${plotW}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}" stroke="${GRID_STROKE}" stroke-width="1"/>` +
+        `<text x="-6" y="${(y + 3.5).toFixed(1)}" text-anchor="end" fill="${TICK_FILL}" ${TICK_FONT}>${escapeXml(formatNum(t) + suffix)}</text>`
+    );
+  }
+  return parts.join('');
+}
+
+/** x축 카테고리 라벨 (세로 막대/선) */
+function renderCategoryLabelsX(labels: string[], plotLeft: number, plotW: number, plotBottom: number): string {
+  const n = labels.length;
+  if (n === 0) return '';
+  const parts: string[] = [];
+  for (const i of tickIndices(n)) {
+    const x = n === 1 ? plotLeft + plotW / 2 : plotLeft + (i / (n - 1)) * plotW;
+    parts.push(
+      `<text x="${x.toFixed(1)}" y="${(plotBottom + 16).toFixed(1)}" text-anchor="middle" fill="${TICK_FILL}" ${TICK_FONT}>${escapeXml(labels[i])}</text>`
+    );
+  }
+  return parts.join('');
+}
+
+// ── 차트 타입별 플롯 빌더 ────────────────────────────────────────────────
+
+/** 선형 차트: 시리즈별 polyline + 점 (labels>60이면 점 생략 — chart.js pointRadius 0) */
+function renderLinePlot(
+  props: ChartProps,
+  colors: string[],
+  plotLeft: number,
+  plotTop: number,
+  plotW: number,
+  plotH: number,
+  domain: Domain,
+  valueToY: (v: number) => number
+): string {
+  const n = props.labels.length;
+  const showPoints = n <= 60;
+  const parts: string[] = [];
+  props.series.forEach((s, si) => {
+    const pts = s.data.map((v, i) => {
+      const x = n === 1 ? plotLeft + plotW / 2 : plotLeft + (i / (n - 1)) * plotW;
+      return { x, y: valueToY(v) };
+    });
+    if (pts.length > 1) {
+      const poly = pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+      parts.push(
+        `<polyline points="${poly}" fill="none" stroke="${colors[si]}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`
+      );
+    }
+    if (showPoints) {
+      for (const p of pts) {
+        parts.push(`<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="2" fill="${colors[si]}"/>`);
+      }
+    }
+  });
+  return parts.join('');
+}
+
+/** 세로 막대 차트: 라벨당 시리즈 그룹, barPercentage 0.75, radius 3 */
+function renderBarPlotV(
+  props: ChartProps,
+  colors: string[],
+  colorByValue: boolean,
+  plotLeft: number,
+  plotTop: number,
+  plotW: number,
+  plotH: number,
+  domain: Domain,
+  valueToY: (v: number) => number
+): string {
+  const n = props.labels.length;
+  if (n === 0) return '';
+  const slot = plotW / n;
+  const groupW = slot * 0.75;
+  const barW = groupW / props.series.length;
+  const zeroY = valueToY(0);
+  const parts: string[] = [];
+  for (let i = 0; i < n; i++) {
+    for (let si = 0; si < props.series.length; si++) {
+      const v = props.series[si].data[i];
+      if (!Number.isFinite(v)) continue;
+      const x = plotLeft + slot * i + (slot - groupW) / 2 + barW * si;
+      const y = valueToY(v);
+      const top = Math.min(y, zeroY);
+      const h = Math.max(Math.abs(y - zeroY), 0.5);
+      const fill = colorByValue ? (v >= 0 ? '#16a34a' : '#dc2626') : colors[si];
+      parts.push(
+        `<rect x="${x.toFixed(1)}" y="${top.toFixed(1)}" width="${Math.max(barW - 1, 0.5).toFixed(1)}" height="${h.toFixed(1)}" rx="3" fill="${fill}"/>`
+      );
+    }
+  }
+  void plotTop;
+  void domain;
+  return parts.join('');
+}
+
+/** 가로 막대 차트: 카테고리 축이 y, 수치 축이 x (indexAxis: 'y') */
+function renderBarPlotH(
+  props: ChartProps,
+  colors: string[],
+  colorByValue: boolean,
+  plotLeft: number,
+  plotTop: number,
+  plotW: number,
+  plotH: number,
+  valueToX: (v: number) => number,
+  suffix: string
+): string {
+  const n = props.labels.length;
+  if (n === 0) return '';
+  const slot = plotH / n;
+  const groupH = slot * 0.75;
+  const barH = groupH / props.series.length;
+  const zeroX = valueToX(0);
+  const parts: string[] = [];
+  for (let i = 0; i < n; i++) {
+    // 카테고리 라벨(종목명)은 왼쪽 y축에, 수치 눈금에만 접미사를 붙인다
+    parts.push(
+      `<text x="-6" y="${(plotTop + slot * i + slot / 2 + 3.5).toFixed(1)}" text-anchor="end" fill="${TICK_FILL}" ${TICK_FONT}>${escapeXml(props.labels[i])}</text>`
+    );
+    for (let si = 0; si < props.series.length; si++) {
+      const v = props.series[si].data[i];
+      if (!Number.isFinite(v)) continue;
+      const y = plotTop + slot * i + (slot - groupH) / 2 + barH * si;
+      const x = valueToX(v);
+      const left = Math.min(x, zeroX);
+      const w = Math.max(Math.abs(x - zeroX), 0.5);
+      const fill = colorByValue ? (v >= 0 ? '#16a34a' : '#dc2626') : colors[si];
+      parts.push(
+        `<rect x="${left.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${Math.max(barH - 1, 0.5).toFixed(1)}" rx="3" fill="${fill}"/>`
+      );
+    }
+  }
+  void plotW;
+  void suffix;
+  return parts.join('');
+}
+
+/** 도넛 세그먼트 path: 외호 + 내호(역방향). 전체 원(단일 세그먼트)은 두 반원으로 분리 */
+function doughnutSegmentPath(cx: number, cy: number, rOuter: number, rInner: number, a0: number, a1: number): string {
+  const rad = (a: number) => ((a - 90) * Math.PI) / 180; // 12시 방향 시작
+  const pt = (r: number, a: number) => `${(cx + r * Math.cos(rad(a))).toFixed(2)} ${(cy + r * Math.sin(rad(a))).toFixed(2)}`;
+  const sweep = a1 - a0;
+  if (sweep >= 359.999) {
+    // 전체 원: 두 반원 아크로 그린다 (단일 아크는 시작=끝이라 그려지지 않는다)
+    const mid = a0 + 180;
+    return (
+      `M ${pt(rOuter, a0)} A ${rOuter} ${rOuter} 0 1 1 ${pt(rOuter, mid)} A ${rOuter} ${rOuter} 0 1 1 ${pt(rOuter, a0)} ` +
+      `M ${pt(rInner, a0)} A ${rInner} ${rInner} 0 1 0 ${pt(rInner, mid)} A ${rInner} ${rInner} 0 1 0 ${pt(rInner, a0)} Z`
+    );
+  }
+  const large = sweep > 180 ? 1 : 0;
+  return (
+    `M ${pt(rOuter, a0)} A ${rOuter} ${rOuter} 0 ${large} 1 ${pt(rOuter, a1)} ` +
+    `L ${pt(rInner, a1)} A ${rInner} ${rInner} 0 ${large} 0 ${pt(rInner, a0)} Z`
+  );
+}
+
+/** 도넛 차트: series[0] 데이터 기준, 세그먼트별 팔레트 사이클링, cutout 기본 62% */
+function renderDoughnutPlot(props: ChartProps, warnings: string[], height: number): string {
+  const data = props.series.length > 0 ? props.series[0].data : [];
+  const values = data.map((v) => (Number.isFinite(v) && v > 0 ? v : 0));
+  if (data.some((v) => Number.isFinite(v) && v < 0)) {
+    warnings.push('Chart: doughnut에 음수 값이 있어 0으로 처리했습니다.');
+  }
+  const total = values.reduce((a, b) => a + b, 0);
+  const cx = VB_W / 2;
+  const cy = height / 2;
+  const rOuter = Math.min(VB_W, height) / 2 - 8;
+  if (total <= 0) return '';
+  let cutoutPct = 62;
+  if (props.cutout !== undefined) {
+    const m = /^(\d+(?:\.\d+)?)%$/.exec(props.cutout.trim());
+    if (m) {
+      const p = Number(m[1]);
+      if (p >= 0 && p <= 90) cutoutPct = p;
+    }
+  }
+  const rInner = rOuter * (1 - cutoutPct / 100);
+  const baseColor = props.series[0]?.color;
+  const parts: string[] = [];
+  let angle = 0;
+  values.forEach((v, i) => {
+    if (v <= 0) return;
+    const sweep = (v / total) * 360;
+    const fill = baseColor ?? LINE_PALETTE[i % LINE_PALETTE.length];
+    parts.push(
+      `<path d="${doughnutSegmentPath(cx, cy, rOuter, rInner, angle, angle + sweep)}" fill="${fill}" fill-rule="evenodd"/>`
+    );
+    angle += sweep;
+  });
+  return parts.join('');
+}
+
+// ── 진입점 ───────────────────────────────────────────────────────────────
+
+/**
+ * Chart props → 정적 SVG 문자열 + 경고 목록.
+ *
+ * 경고가 아닌 실패(빌드 중단)는 CLI의 정적 렌더 완전성 검사에서 수행한다 —
+ * 이 함수는 카탈로그 검증을 통과한 props만 받는다.
+ */
+export function renderChartSvg(props: ChartProps): ChartRenderResult {
+  const warnings: string[] = [];
+  const height = props.height ?? 280;
+
+  // colorByValue는 bar 단일 시리즈 전용 — 그 외에는 팔레트로 대체 (chart.js 분기 동일)
+  let colorByValue = false;
+  if (props.colorByValue) {
+    if (props.type === 'bar' && props.series.length === 1) {
+      colorByValue = true;
+    } else {
+      warnings.push('Chart: colorByValue는 bar 단일 시리즈 전용입니다 — 팔레트 색상으로 대체했습니다.');
+    }
+  }
+  // horizontal은 bar 전용 — chart.js indexAxis 분기와 동일하게 무시
+  if (props.horizontal && props.type !== 'bar') {
+    warnings.push('Chart: horizontal은 bar 전용입니다 — 무시했습니다.');
+  }
+
+  const colors = props.series.map((s, i) => s.color ?? LINE_PALETTE[i % LINE_PALETTE.length]);
+  const suffix = props.ySuffix ?? '';
+  const ariaLabel = escapeXml(props.caption ?? '차트');
+  let plot = '';
+
+  if (props.type === 'doughnut') {
+    plot = renderDoughnutPlot(props, warnings, height);
+  } else if (props.type === 'line') {
+    const domain = valueDomain(props.series);
+    const ticks = niceTicks(domain.min, domain.max);
+    const plotLeft = M_LEFT;
+    const plotTop = M_TOP;
+    const plotW = VB_W - M_LEFT - M_RIGHT;
+    const plotH = height - M_TOP - M_BOTTOM;
+    const lo = Math.min(ticks[0], domain.min);
+    const hi = Math.max(ticks[ticks.length - 1], domain.max);
+    const valueToY = (v: number) => plotTop + ((hi - v) / (hi - lo || 1)) * plotH;
+    plot += `<g transform="translate(${plotLeft},0)">${renderValueAxis(ticks, valueToY, suffix, plotW)}</g>`;
+    plot += renderLinePlot(props, colors, plotLeft, plotTop, plotW, plotH, domain, valueToY);
+    plot += renderCategoryLabelsX(props.labels, plotLeft, plotW, plotTop + plotH);
+  } else if (props.horizontal) {
+    const domain = valueDomain(props.series);
+    const ticks = niceTicks(domain.min, domain.max);
+    const plotLeft = M_LEFT_HBAR;
+    const plotTop = M_TOP;
+    const plotW = VB_W - M_LEFT_HBAR - M_RIGHT;
+    const plotH = height - M_TOP - M_BOTTOM;
+    const lo = Math.min(ticks[0], domain.min);
+    const hi = Math.max(ticks[ticks.length - 1], domain.max);
+    const valueToX = (v: number) => plotLeft + ((v - lo) / (hi - lo || 1)) * plotW;
+    // 가로 막대: 수치 축은 아래(x), 눈금에 접미사. 카테고리 라벨은 bar 플롯이 왼쪽에 그린다
+    for (const t of ticks) {
+      const x = valueToX(t);
+      plot +=
+        `<line x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${plotTop}" y2="${plotTop + plotH}" stroke="${GRID_STROKE}" stroke-width="1"/>` +
+        `<text x="${x.toFixed(1)}" y="${(plotTop + plotH + 16).toFixed(1)}" text-anchor="middle" fill="${TICK_FILL}" ${TICK_FONT}>${escapeXml(formatNum(t) + suffix)}</text>`;
+    }
+    plot += renderBarPlotH(props, colors, colorByValue, plotLeft, plotTop, plotW, plotH, valueToX, suffix);
+  } else {
+    const domain = valueDomain(props.series);
+    const ticks = niceTicks(domain.min, domain.max);
+    const plotLeft = M_LEFT;
+    const plotTop = M_TOP;
+    const plotW = VB_W - M_LEFT - M_RIGHT;
+    const plotH = height - M_TOP - M_BOTTOM;
+    const lo = Math.min(ticks[0], domain.min);
+    const hi = Math.max(ticks[ticks.length - 1], domain.max);
+    const valueToY = (v: number) => plotTop + ((hi - v) / (hi - lo || 1)) * plotH;
+    plot += `<g transform="translate(${plotLeft},0)">${renderValueAxis(ticks, valueToY, suffix, plotW)}</g>`;
+    plot += renderBarPlotV(props, colors, colorByValue, plotLeft, plotTop, plotW, plotH, domain, valueToY);
+    plot += renderCategoryLabelsX(props.labels, plotLeft, plotW, plotTop + plotH);
+  }
+
+  const svg =
+    `<svg viewBox="0 0 ${VB_W} ${height}" width="100%" role="img" aria-label="${ariaLabel}" ` +
+    `style="display:block;font-family:inherit">${plot}</svg>`;
+
+  // 범례: 시리즈가 2개 이상일 때만 (chart.js legend.display 동일)
+  let legend = '';
+  if (props.series.length > 1) {
+    const items = props.series
+      .map(
+        (s, i) =>
+          `<span class="inline-flex items-center gap-1.5"><span class="inline-block h-2.5 w-2.5 rounded-sm" style="background:${colors[i]}"></span>${escapeXml(s.label)}</span>`
+      )
+      .join('');
+    legend = `<div class="mb-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[10px] ${MUTED}">${items}</div>`;
+  }
+
+  const captionHtml = props.caption
+    ? `<figcaption class="mt-1.5 text-xs ${MUTED}">${escapeXml(props.caption)}</figcaption>`
+    : '';
+
+  return {
+    svg: `<figure class="w-full">${legend}<div class="relative w-full">${svg}</div>${captionHtml}</figure>`,
+    warnings,
+  };
+}

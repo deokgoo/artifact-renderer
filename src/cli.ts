@@ -1,23 +1,40 @@
 import path from 'path';
 import fs from 'fs';
 import os from 'os';
+import crypto from 'crypto';
 import { fileURLToPath } from 'url';
 import { validateSpec, formatSpecIssues } from '@json-render/core';
 import { artifactCatalog, bindableFields } from './artifactCatalog';
+import { StaticRenderer, type StaticSpec } from './staticRenderer';
 
 /**
  * artifact-build — spec 아티팩트를 단일 정적 html로 빌드한다.
  *
- * 렌더러는 패키지 빌드 시 사전 번들된 dist/renderer-bundle.js를 인라인하므로
- * 실행 시점에 cwd에서 react/@json-render를 해석할 필요가 없다.
- * 즉, 패키지 전역 설치만 있으면 어느 디렉터리에서든 동작한다 (무의존 기준선).
+ * 렌더링 모드 (기본: 정적):
+ *   - 정적 모드 (기본): React 번들 없이 spec을 문자열 템플릿으로 html 렌더.
+ *     출력에 React 런타임이 없어 수십 KB 규모다. Chart는 빌드 타임 SVG,
+ *     Mermaid는 CDN 부트스트랩 + 오프라인 폴백(<pre> 원문)이다.
+ *     정적 렌더가 불가능한 요소($bindState 바인딩 폼 입력 등)는 빌드 실패
+ *     + --bundle 안내 (조용한 폴백 없음).
+ *   - 인터랙티브 모드 (--bundle): 사전 번들된 dist/renderer-bundle.js를
+ *     인라인한다. 실시간 상태/이벤트(폼 입력, Button emit, watch)가 필요한
+ *     아티팩트에 사용한다. 출력은 ~1MB 규모.
+ *
+ * 렌더러 번들은 패키지 빌드 시 사전 생성되므로 실행 시점에 cwd에서
+ * react/@json-render를 해석할 필요가 없다. 즉, 패키지 전역 설치만 있으면
+ * 어느 디렉터리에서든 동작한다 (무의존 기준선).
  *
  * 사용법:
- *   artifact-build --spec <spec.json> [--out <html파일>] [--validate] [--verbose]
+ *   artifact-build --spec <spec.json> [--out <html파일>] [--validate] [--bundle] [--verbose]
  *   artifact-build --dir ~/artifacts/{slug}   # spec.json 읽기
+ *   artifact-build --extract-spec <html파일> [--out <spec.json>]   # html에서 spec 추출
  *
  * 옵션:
  *   --validate  빌드 없이 spec 검증만 수행한다 (CI/lint용). 종료 코드로 결과 반환.
+ *   --bundle    인터랙티브 모드 — React 번들을 인라인한다 (기본: 정적 모드).
+ *   --extract-spec <html파일>
+ *               빌드 출력 html에 임베드된 spec을 추출한다. 추출한 spec은 전체
+ *               재검증을 통과해야 하며, --out이 없으면 stdout으로 출력한다.
  *   --verbose   단계별 소요 시간을 출력한다.
  *
  * 검증 범위 (빌드 성공 = 구조적 오류 없음):
@@ -35,6 +52,17 @@ import { artifactCatalog, bindableFields } from './artifactCatalog';
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
+// 렌더러 버전 — spec 임베딩의 data-version 속성에 사용한다. package.json과
+// 단일 출처를 유지한다 (하드코딩 금지 — 버전 드리프트 방지).
+function readRendererVersion(): string {
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.join(pkgRoot, 'package.json'), 'utf8'));
+    return typeof pkg.version === 'string' ? pkg.version : 'unknown';
+  } catch {
+    return 'unknown';
+  }
+}
+
 function fail(message: string, hint?: string): never {
   console.error(`오류: ${message}`);
   if (hint) console.error(`힌트: ${hint}`);
@@ -48,8 +76,8 @@ function fail(message: string, hint?: string): never {
 //   - 값이 필요한 플래그(--spec/--dir/--out)에 값이 없으면 실패
 //   - 값 플래그 중복 지정 실패 (불리언 플래그는 중복 허용 — 멱등)
 //   - 짧은 플래그는 결합 가능 (-hV 등, 문자별 해석)
-const VALUE_FLAGS = new Set(['spec', 'dir', 'out']);
-const BOOLEAN_FLAGS = new Set(['validate', 'verbose', 'help', 'version']);
+const VALUE_FLAGS = new Set(['spec', 'dir', 'out', 'extract-spec']);
+const BOOLEAN_FLAGS = new Set(['validate', 'verbose', 'help', 'version', 'bundle']);
 const SHORT_FLAGS: Record<string, string> = { h: 'help', V: 'version' };
 
 const args: Record<string, string | true> = {};
@@ -131,6 +159,20 @@ if (args.spec && args.dir) {
   );
 }
 
+if (args['extract-spec'] && (args.spec || args.dir)) {
+  fail(
+    '--extract-spec는 --spec/--dir와 동시에 사용할 수 없다.',
+    'html에서 spec을 추출할 때는 --extract-spec <html파일>만 지정한다.'
+  );
+}
+
+if (args['extract-spec'] && args.validate) {
+  fail(
+    '--validate는 --extract-spec와 동시에 사용할 수 없다.',
+    '--extract-spec는 추출 후 전체 재검증을 수행한다. --validate는 빌드 검증 전용이다.'
+  );
+}
+
 const verbose = Boolean(args.verbose);
 
 // ── 버전: --version / -V면 package.json 버전을 출력하고 종료 ──────────────
@@ -149,14 +191,24 @@ if (args.help || args.h) {
   console.log(`artifact-build — spec 아티팩트를 정적 html로 빌드한다.
 
 사용법:
-  artifact-build --spec <spec.json> [--out <html파일>] [--validate] [--verbose]
+  artifact-build --spec <spec.json> [--out <html파일>] [--validate] [--bundle] [--verbose]
   artifact-build --dir ~/artifacts/{slug}   # spec.json 읽기
+  artifact-build --extract-spec <html파일> [--out <spec.json>]   # html에서 spec 추출
 
 옵션:
   --spec <파일>    검증/빌드할 spec.json 경로
   --dir <디렉터리> spec.json이 들어 있는 디렉터리
   --out <파일>     출력 html 경로 (기본: ~/artifacts/_preview/{이름}.html)
   --validate       빌드 없이 spec 검증만 수행한다 (CI/lint용). 종료 코드로 결과 반환.
+  --bundle         인터랙티브 모드 — React 번들을 인라인한다.
+                   기본은 정적 모드(React 번들 없음, 수십 KB). 폼 입력($bindState),
+                   Button 이벤트 등 실시간 상호작용이 필요한 아티팩트에만 사용한다.
+                   정적 렌더가 불가능한 요소를 만나면 정적 모드는 빌드 실패하고
+                   --bundle을 안내한다 (조용한 폴백 없음).
+  --extract-spec <html파일>
+                   빌드 출력 html에 임베드된 spec을 추출한다. 추출한 spec은
+                   전체 재검증을 통과해야 하며, --out이 없으면 stdout으로 출력한다.
+                   --spec/--dir/--validate와 동시에 사용할 수 없다.
   --verbose        단계별 소요 시간을 출력한다.
   --help, -h       이 도움말을 출력한다.
   --version, -V    package.json 버전을 출력한다.
@@ -182,24 +234,33 @@ function expandHome(p: string): string {
 }
 
 // ── 입력 경로 해석 ───────────────────────────────────────────────────────
-let specFile: string | undefined = args.spec ? expandHome(String(args.spec)) : undefined;
+const extractMode = Boolean(args['extract-spec']);
+let specFile: string | undefined = extractMode
+  ? expandHome(String(args['extract-spec']))
+  : args.spec
+    ? expandHome(String(args.spec))
+    : undefined;
 let name: string | null = null;
-if (args.dir) {
-  const dir = expandHome(String(args.dir));
-  specFile = path.join(dir, 'spec.json');
-  name = path.basename(path.resolve(dir));
-} else if (args.spec) {
-  name = path.basename(String(args.spec), '.json');
-  if (name === 'spec') {
-    // spec.json은 여러 프로젝트에서 공통 이름이다. 기본 출력명이 충돌하므로
-    // 부모 디렉터리 이름으로 대체한다.
-    name = path.basename(path.resolve(path.dirname(String(args.spec)))) || 'artifact';
+if (!extractMode) {
+  if (args.dir) {
+    const dir = expandHome(String(args.dir));
+    specFile = path.join(dir, 'spec.json');
+    name = path.basename(path.resolve(dir));
+  } else if (args.spec) {
+    name = path.basename(String(args.spec), '.json');
+    if (name === 'spec') {
+      // spec.json은 여러 프로젝트에서 공통 이름이다. 기본 출력명이 충돌하므로
+      // 부모 디렉터리 이름으로 대체한다.
+      name = path.basename(path.resolve(path.dirname(String(args.spec)))) || 'artifact';
+    }
   }
 }
 if (!specFile || !fs.existsSync(specFile)) {
   fail(
-    'spec 파일을 찾을 수 없습니다.',
-    '사용법: artifact-build --spec <spec.json> [--out <html>] [--validate] [--verbose] | --dir <디렉터리>'
+    extractMode ? 'html 파일을 찾을 수 없습니다.' : 'spec 파일을 찾을 수 없습니다.',
+    extractMode
+      ? '사용법: artifact-build --extract-spec <html파일> [--out <spec.json>]'
+      : '사용법: artifact-build --spec <spec.json> [--out <html>] [--validate] [--bundle] [--verbose] | --dir <디렉터리>'
   );
 }
 
@@ -227,10 +288,75 @@ if (typeof args.out === 'string' && sameFile(path.resolve(expandHome(args.out)),
   );
 }
 
+// ── 추출 모드: html에서 spec 읽기 ────────────────────────────────────────
+// 추출 모드에서 specFile은 html 파일이다. html을 읽고 artifact-renderer-spec
+// 스크립트 태그를 찾아 무결성(sha256)과 버전을 확인한다. 추출된 spec은 아래
+// 전체 검증 파이프라인(파싱/정규화/그래프/구조/스키마)을 그대로 통과한다 —
+// 검증 실패 시 오류 메시지는 빌드와 동일하다.
+let extractedSpecRaw: string | undefined;
+if (extractMode) {
+  let htmlRaw: string;
+  try {
+    htmlRaw = fs.readFileSync(specFile as string, 'utf8');
+  } catch (e) {
+    fail(
+      `${specFile} 읽기 실패: ${e instanceof Error ? e.message : String(e)}`,
+      '파일 권한과 경로를 확인하세요.'
+    );
+  }
+  const tagMatch = htmlRaw.match(
+    /<script\b[^>]*\bid="artifact-renderer-spec"[^>]*>([\s\S]*?)<\/script>/
+  );
+  if (!tagMatch) {
+    fail(
+      'html에서 artifact-renderer-spec 스크립트를 찾을 수 없습니다.',
+      'artifact-build로 빌드한 html만 추출할 수 있다. 파일 형식을 확인하세요.'
+    );
+  }
+  const tag = tagMatch[0];
+  const versionAttr = tag.match(/data-version="([^"]*)"/);
+  const shaAttr = tag.match(/data-sha256="([^"]*)"/);
+  if (!shaAttr) {
+    fail(
+      'spec 스크립트에 data-sha256 속성이 없습니다.',
+      '무결성을 검증할 수 없다. artifact-build로 빌드한 html이 아니다.'
+    );
+  }
+  // \u003c 이스케이프 원복 후 sha256 검증. 원복은 JSON parse/stringify 왕복으로 한다:
+  // JSON.parse가 \u003c → < 와 리터럴 \\u003c → \u003c 를 정확히 원복하고,
+  // specNormalizedRaw는 JSON.stringify 산출물이라 stringify(parse(E))는 원본과
+  // 바이트 동일하다. 단순 정규식 원복은 리터럴 \\u003c 시퀀스와 모호하다.
+  let unescaped: string;
+  try {
+    unescaped = JSON.stringify(JSON.parse(tagMatch[1]));
+  } catch {
+    fail(
+      'spec 무결성 검증 실패 (sha256 불일치).',
+      'html에 임베드된 spec이 변조되었거나 손상되었을 수 있다. html을 다시 빌드하세요.'
+    );
+  }
+  const actualSha = crypto.createHash('sha256').update(unescaped, 'utf8').digest('hex');
+  if (actualSha !== shaAttr[1]) {
+    fail(
+      'spec 무결성 검증 실패 (sha256 불일치).',
+      'html에 임베드된 spec이 변조되었거나 손상되었을 수 있다. html을 다시 빌드하세요.'
+    );
+  }
+  // 버전 불일치 → 경고 후 계속 (추출 spec은 전체 재검증을 통과해야 한다).
+  const currentVersion = readRendererVersion();
+  const embeddedVersion = versionAttr ? versionAttr[1] : 'unknown';
+  if (embeddedVersion !== currentVersion) {
+    console.error(
+      `경고: spec 버전(${embeddedVersion})이 렌더러 버전(${currentVersion})과 다릅니다. 재검증을 계속합니다.`
+    );
+  }
+  extractedSpecRaw = unescaped;
+}
+
 // ── 1단계: 읽기 + JSON 파싱 ─────────────────────────────────────────────
 const specRaw = step('read+parse', () => {
   try {
-    return fs.readFileSync(specFile as string, 'utf8');
+    return extractMode ? (extractedSpecRaw as string) : fs.readFileSync(specFile as string, 'utf8');
   } catch (e) {
     fail(
       `${specFile} 읽기 실패: ${e instanceof Error ? e.message : String(e)}`,
@@ -584,6 +710,48 @@ if (!schemaResult.success) {
   );
 }
 
+// ── 추출 모드: 추출한 spec 출력 ──────────────────────────────────────────
+// 전체 재검증을 통과했다. 정규화 spec(임베드 형식과 동일)을 --out 또는
+// stdout으로 출력한다. 출력은 임베드된 spec과 바이트 동일하다 — 왕복 동일성
+// (추출 → 재빌드 → 재추출이 같은 결과)을 보장한다.
+if (extractMode) {
+  const outJson = JSON.stringify(spec);
+  if (typeof args.out === 'string') {
+    const outSpecFile = expandHome(args.out);
+    if (fs.existsSync(outSpecFile) && fs.statSync(outSpecFile).isDirectory()) {
+      fail(
+        `출력 경로가 디렉터리입니다: ${outSpecFile}`,
+        '--out은 파일 경로여야 한다. 디렉터리가 아니라 spec.json 파일 경로를 지정하세요.'
+      );
+    }
+    step('mkdir', () => {
+      try {
+        fs.mkdirSync(path.dirname(outSpecFile), { recursive: true });
+      } catch (e) {
+        fail(
+          `출력 디렉터리를 만들 수 없습니다: ${e instanceof Error ? e.message : String(e)}`,
+          `${path.dirname(outSpecFile)}의 상위 경로가 파일인지, 쓰기 권한이 있는지 확인하세요.`
+        );
+      }
+    });
+    try {
+      fs.writeFileSync(outSpecFile, outJson);
+    } catch (e) {
+      fail(
+        `출력 파일 쓰기에 실패했습니다: ${e instanceof Error ? e.message : String(e)}`,
+        `${outSpecFile}의 쓰기 권한과 경로를 확인하세요.`
+      );
+    }
+    console.error(
+      `추출: ${outSpecFile} (elements: ${Object.keys(normalized.elements ?? {}).length}, sha256 검증 통과)`
+    );
+  } else {
+    console.log(outJson);
+  }
+  if (verbose) console.error(JSON.stringify({ timings }, null, 2));
+  process.exit(0);
+}
+
 if (args.validate) {
   console.log(
     JSON.stringify({
@@ -618,22 +786,41 @@ step('mkdir', () => {
   }
 });
 
-// ── 6단계: 조립 (렌더러 번들 + tailwind CSS + spec 인라인) ──────────────
-const html = step('assemble', () => {
-  // 렌더러 번들 — 패키지 빌드 시 사전 생성된 dist/renderer-bundle.js를 인라인.
-  // cwd에서 react/@json-render를 해석하지 않는다 (무의존 기준선).
-  const bundleFile = path.join(pkgRoot, 'dist', 'renderer-bundle.js');
-  if (!fs.existsSync(bundleFile)) {
+// ── 6단계: 조립 (모드 분기 — 정적 템플릿 | React 번들 인라인) ────────────
+const bundleMode = Boolean(args.bundle);
+
+// spec 인라인 — 두 모드 동일하다 (정적 모드에서도 추출/재검증 왕복이 가능해야 한다).
+// 형식: <script type="application/json" id="artifact-renderer-spec"
+//        data-version="..." data-sha256="...">정규화 spec JSON</script>
+// data-sha256은 정규화 spec(specNormalizedRaw)의 sha256 — 추출 시 무결성 검증에 쓴다.
+// < 전체를 \u003c로 이스케이프한다. </ 만 이스케이프해서는 불충분하다: HTML 스크립트
+// 데이터 이중 이스케이프 규칙에서 spec 문자열에 <!-- 뒤 <script가 있고 -->로 닫히지
+// 않으면 임베드 블록의 실제 </script>가 스크립트 태그를 닫지 못한다(정적: spec
+// consumers 깨짐, bundle: 번들 스크립트까지 삼켜 빈 페이지). \u003c는 JSON에서 <의
+// 유효한 이스케이프이므로 파싱 시 원복된다(왕복 동일성 보장).
+const specSha256 = crypto.createHash('sha256').update(specNormalizedRaw, 'utf8').digest('hex');
+const specEscaped = specNormalizedRaw.replace(/</g, '\\u003c');
+const specScript = `<script type="application/json" id="artifact-renderer-spec" data-version="${readRendererVersion()}" data-sha256="${specSha256}">${specEscaped}</script>`;
+
+// 정적 렌더 — 기본 모드. 거부되면 빌드 실패 + --bundle 안내 (조용한 폴백 없음).
+let bodyHtml = '';
+let warnings: string[] = [];
+if (!bundleMode) {
+  const result = step(
+    'static-render',
+    () => new StaticRenderer(normalized as unknown as StaticSpec).render()
+  );
+  if (result.rejection) {
     fail(
-      `${bundleFile} 이(가) 없습니다.`,
-      '패키지 빌드 산출물이 손상되었는지 확인하세요. npm run build로 재생성할 수 있다.'
+      `정적 렌더링 거부: ${result.rejection.reason}`,
+      '이 아티팩트는 정적으로 렌더링할 수 없습니다. --bundle 플래그로 인터랙티브 모드를 사용하세요.'
     );
   }
-  const bundleJs = fs
-    .readFileSync(bundleFile, 'utf8')
-    // 인라인 script 태그를 중간에 종료시킬 수 있는 리터럴 시퀀스 이스케이프
-    .replace(/<\/(script)/gi, '<\\/$1');
+  warnings = result.warnings;
+  bodyHtml = result.html;
+}
 
+const html = step('assemble', () => {
   // tailwind CSS — 패키지 빌드 시 사전 생성된 styles.css를 인라인.
   const cssFile = path.join(pkgRoot, 'dist', 'styles.css');
   if (!fs.existsSync(cssFile)) {
@@ -650,7 +837,7 @@ const html = step('assemble', () => {
     (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string
   );
 
-  return `<!DOCTYPE html>
+  const head = `<!DOCTYPE html>
 <html lang="ko">
 <head>
 <meta charset="utf-8">
@@ -658,10 +845,33 @@ const html = step('assemble', () => {
 <title>아티팩트 — ${safeName}</title>
 <style>${tailwindCss}</style>
 </head>
-<body class="bg-white dark:bg-[#0d1017]">
+<body class="bg-white dark:bg-[#0d1017]">`;
+
+  if (bundleMode) {
+    // 렌더러 번들 — 패키지 빌드 시 사전 생성된 dist/renderer-bundle.js를 인라인.
+    // cwd에서 react/@json-render를 해석하지 않는다 (무의존 기준선).
+    const bundleFile = path.join(pkgRoot, 'dist', 'renderer-bundle.js');
+    if (!fs.existsSync(bundleFile)) {
+      fail(
+        `${bundleFile} 이(가) 없습니다.`,
+        '패키지 빌드 산출물이 손상되었는지 확인하세요. npm run build로 재생성할 수 있다.'
+      );
+    }
+    const bundleJs = fs
+      .readFileSync(bundleFile, 'utf8')
+      // 인라인 script 태그를 중간에 종료시킬 수 있는 리터럴 시퀀스 이스케이프
+      .replace(/<\/(script)/gi, '<\\/$1');
+    return `${head}
 <div id="root"></div>
-<script id="spec-data" type="application/json">${specNormalizedRaw.replace(/</g, '\\u003c')}</script>
+${specScript}
 <script>${bundleJs}</script>
+</body>
+</html>`;
+  }
+
+  return `${head}
+${bodyHtml}
+${specScript}
 </body>
 </html>`;
 });
@@ -678,11 +888,18 @@ step('write', () => {
   }
 });
 
+// 판정 로그 (한 줄) — 빌드 로그(stderr)에 남긴다.
+// 정적 렌더 거부(rejection)는 위 fail()에서 빌드 실패로 이미 보고된다.
+console.error(`판정: mode=${bundleMode ? 'bundle' : 'static'} warnings=${warnings.length}`);
+for (const w of warnings) console.error(`  경고: ${w}`);
+
 console.log(
   JSON.stringify({
     preview: outFile,
     sizeKB: Math.round(html.length / 1024),
     validated: true,
+    mode: bundleMode ? 'bundle' : 'static',
+    warnings: warnings.length,
   })
 );
 if (verbose) {
