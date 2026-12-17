@@ -1,6 +1,6 @@
 ---
 name: artifact
-description: Use when the user asks to "make an artifact", build a small web app/widget/demo/dashboard, or create a local page. json-render spec artifacts (18-component catalog incl. HtmlEmbed for custom html). Local-only and zero-dependency — produces a static HTML preview via the artifact-build CLI. Publishing/sharing is a separate skill (artifact-publish).
+description: Use when the user asks to "make an artifact", build a small web app/widget/demo/dashboard, or create a local page. json-render spec artifacts (19-component catalog incl. HtmlEmbed for custom html). Local-only and zero-dependency — produces a static HTML preview via the artifact-build CLI. Publishing/sharing is a separate skill (artifact-publish).
 version: 2.6.0
 ---
 
@@ -39,7 +39,7 @@ version: 2.6.0
 
 ### 0. spec 우선 + 갭 판단 (작업 시작 전)
 
-요구사항을 `references/spec-format.md`의 18개 컴포넌트에 매핑한다
+요구사항을 `references/spec-format.md`의 19개 컴포넌트에 매핑한다
 (요약 지표→Stat, 표→DataTable, 차트→Chart, 흐름도→Mermaid, 입력/상태→TextInput/Select/Checkbox+setState 등).
 
 - **갭이 있으면 카탈로그 확장을 먼저 검토한다** — 빠진 컴포넌트는 외부 저장소
@@ -117,6 +117,10 @@ artifact-build --dir ~/artifacts/{slug}
 개별 파일 빌드도 가능하다: `artifact-build --spec ~/artifacts/{slug}/spec.json [--out <html>]`
 - 빌드 성공 = 구조적 오류 없음(스키마 검증 통과). 생성된 html은 사용자가 원할 때 브라우저(file://)로 연다.
 - `--validate`: 검증 전용 모드(오류 시 exit 1). `--verbose`: 단계별 빌드 타이밍 출력.
+- 렌더링 모드: **정적 렌더링이 기본**이다(출력에 React 번들 없음, 수십 KB). `$bindState` 폼 바인딩이나
+  실시간 인터랙션이 필요할 때만 `--bundle`(~1MB)을 사용한다. 정적으로 렌더링할 수 없으면 빌드가 실패하고
+  `--bundle`을 안내한다 — 조용한 폴백은 없다. `$bindState` 바인딩 폼 입력은 정적 모드에서 거부되며,
+  표시 전용 폼 입력(리터럴 값)은 경고와 함께 정적 스냅샷으로 렌더링된다.
 - 브라우저 검증(스크린샷·콘솔 확인)은 선택 사항 — 렌더링 이상을 디버깅하거나 사용자가 요청할 때만.
   단 HtmlEmbed 포함 시 390px 레이아웃 프로브(측정 기반 pass/fail)는 발행 전 필수(1.3 검증 참조).
 

@@ -104,7 +104,7 @@ const safeHref = z.string().refine(
 /**
  * 아티팩트 spec 카탈로그 — json-render 커스텀 카탈로그.
  *
- * 18개 컴포넌트 세트. tailwind 유틸리티 클래스 기반이므로 소비 프로젝트의
+ * 19개 컴포넌트 세트. tailwind 유틸리티 클래스 기반이므로 소비 프로젝트의
  * tailwind content 설정에 이 패키지를 포함시켜야 한다.
  * 컴포넌트 구현: src/ArtifactSpecRenderer.tsx
  *

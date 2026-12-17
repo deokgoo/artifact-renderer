@@ -33,7 +33,7 @@ duck-blog는 이 패키지를 의존성으로 사용한다.
 - built-in `setState` 액션 params는 `statePath` / `value` 를 사용한다.
 - 바인딩 대상 컴포넌트: TextInput(`value`), Textarea(`value`), Select(`value`), Checkbox(`checked`).
 
-## 3. 카탈로그 — 18개 컴포넌트 props 스키마
+## 3. 카탈로그 — 19개 컴포넌트 props 스키마
 
 | 컴포넌트 | props | 비고 |
 |---|---|---|
@@ -89,6 +89,8 @@ duck-blog는 이 패키지를 의존성으로 사용한다.
 1. 로컬에 `~/artifacts/{name}/spec.json` 작성
 2. 미리보기(정적 html 빌드): `artifact-build --dir ~/artifacts/{name}` → `~/artifacts/_preview/{name}.html` 생성.
    `artifact-build`는 `artifact-renderer` 패키지의 CLI다. 소비 프로젝트에 tailwind가 없어도 동작한다.
+   정적 렌더링이 기본이다(출력에 React 번들 없음). `$bindState` 폼 바인딩이나 실시간 인터랙션이 필요하면
+   `--bundle`을 사용한다 — 정적으로 렌더링할 수 없으면 빌드가 실패하고 `--bundle`을 안내한다(조용한 폴백 없음).
 3. 발행은 별도 스킬(`artifact-publish`)의 책임이다 — 이 명세는 작성(authoring)까지만 다룬다.
 
 검증 원칙: `artifact-build` 빌드 성공으로 완결한다 — 빌드 시 spec이 카탈로그 zod 스키마로
