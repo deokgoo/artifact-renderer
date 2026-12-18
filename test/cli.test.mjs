@@ -166,15 +166,16 @@ test('null element 거부 시 스택 트레이스 누출 없음', () => {
   assert.ok(!r.err.includes('node:internal'), `스택 트레이스 누출:\n${r.err}`);
 });
 
-expectPass(
-  'slots 전용 자식은 고아로 오검출되지 않는다',
+expectFail(
+  'slots 사용 거부 — children 안내',
   {
     root: 'r',
     elements: {
       r: { type: 'Stack', props: { direction: 'vertical' }, slots: { default: ['t'] } },
       t: el('Text', { content: 'hi' }),
     },
-  }
+  },
+  'slots는 렌더링되지 않습니다'
 );
 
 expectFail(
@@ -193,15 +194,6 @@ expectFail(
     elements: { a: { type: 'Text', props: { content: 'hi' }, watch: ['/x'] } },
   },
   'watch'
-);
-
-expectFail(
-  'slots 값이 배열이 아니면 거부',
-  {
-    root: 'a',
-    elements: { a: { type: 'Stack', props: { direction: 'vertical' }, slots: { default: 't' } } },
-  },
-  'slots'
 );
 
 // ── 검증 실패: 필드 허용목록 ─────────────────────────────────────────────
@@ -355,9 +347,9 @@ expectFail(
   'value'
 );
 
-// ── 검증 실패: 슬롯 이름 (카탈로그 대조) ──────────────────────────────────
+// ── 검증 실패: slots 거부 (어떤 렌더러도 slots를 소비하지 않음) ─────────────
 expectFail(
-  '카탈로그에 없는 슬롯 이름 거부 (Stack에 header)',
+  '명명 슬롯도 거부 (Stack에 header)',
   {
     root: 'a',
     elements: {
@@ -365,26 +357,11 @@ expectFail(
       t: el('Text', { content: 'hi' }),
     },
   },
-  '알 수 없는 슬롯 이름'
+  'children을 사용하세요'
 );
 
-test('미지 슬롯 이름 오류에 허용 슬롯 목록이 포함된다', () => {
-  const r = run([
-    '--spec',
-    writeSpec({
-      root: 'a',
-      elements: {
-        a: { type: 'Stack', props: { direction: 'vertical' }, slots: { header: [] } },
-      },
-    }),
-    '--validate',
-  ]);
-  assert.notEqual(r.code, 0);
-  assert.ok(r.err.includes('허용 슬롯: default'), `허용 슬롯 목록 없음:\n${r.err}`);
-});
-
 expectFail(
-  '슬롯 없는 컴포넌트에 slots 거부 (Text)',
+  '슬롯 없는 컴포넌트도 slots 거부 (Text)',
   {
     root: 'a',
     elements: {
@@ -392,10 +369,10 @@ expectFail(
       x: el('Text', { content: 'yo' }),
     },
   },
-  '이 컴포넌트는 슬롯을 받지 않는다'
+  'slots는 렌더링되지 않습니다'
 );
 
-test('미지 type의 slots는 슬롯 이름 검사를 건너뛴다 (type 오류만 보고)', () => {
+test('미지 type + slots는 type 오류와 slots 거부를 모두 보고한다', () => {
   const r = run([
     '--spec',
     writeSpec({
@@ -406,25 +383,27 @@ test('미지 type의 slots는 슬롯 이름 검사를 건너뛴다 (type 오류�
   ]);
   assert.notEqual(r.code, 0);
   assert.ok(r.err.includes('알 수 없는 컴포넌트 type'), r.err);
-  assert.ok(!r.err.includes('알 수 없는 슬롯 이름'), `중복/오검출:\n${r.err}`);
+  assert.ok(r.err.includes('slots는 렌더링되지 않습니다'), r.err);
 });
 
-// ── 검증 실패: children/slots 비문자열 항목 ───────────────────────────────
+test('slots 거부는 --bundle 모드에서도 동일 (검증은 모드 선택 이전)', () => {
+  const specFile = writeSpec({
+    root: 'a',
+    elements: {
+      a: { type: 'Card', props: {}, slots: { default: ['t'] } },
+      t: el('Text', { content: 'hi' }),
+    },
+  });
+  const r = run(['--spec', specFile, '--bundle', '--out', path.join(tmp, `bundle-${++specCounter}.html`)]);
+  assert.notEqual(r.code, 0, `exit 0이 나오면 안 됨\nstderr: ${r.err}`);
+  assert.ok(r.err.includes('slots는 렌더링되지 않습니다'), r.err);
+});
+
+// ── 검증 실패: children 비문자열 항목 ─────────────────────────────────────
 expectFail(
   'children에 비문자열 항목 거부 (숫자)',
   { root: 'a', elements: { a: el('Stack', { direction: 'vertical' }, [123]) } },
   'children: 요소 id는 문자열이어야 한다'
-);
-
-expectFail(
-  'slots에 비문자열 항목 거부 (null)',
-  {
-    root: 'a',
-    elements: {
-      a: { type: 'Stack', props: { direction: 'vertical' }, slots: { default: [null] } },
-    },
-  },
-  'slots.default: 요소 id는 문자열이어야 한다'
 );
 
 test('children 숫자는 String() 변환으로 실제 요소를 우회하지 못한다', () => {
@@ -584,7 +563,7 @@ for (const href of [
 }
 
 expectPass(
-  'element 실스키마 필드(on/visible/repeat/watch/slots) 허용',
+  'element 실스키마 필드(on/visible/repeat/watch) 허용',
   {
     root: 'r',
     elements: {
