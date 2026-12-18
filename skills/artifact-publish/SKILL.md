@@ -34,7 +34,7 @@ description: Publish a locally finalized artifact to a user-configured backend a
 CLI는 다음 명령을 지원해야 한다 (상세 명세: 저장소 `docs/publishing-adapter.md`):
 
 ```bash
-node "$CLI" create --kind spec --spec <spec.json> --title "제목" [--summary "한줄요약"] [--slug <slug>] [--visibility public|private]
+node "$CLI" create --kind spec --spec <spec.json> --title "제목" [--summary "한줄요약"] [--slug <slug>] [--visibility public|private] [--rendered-html <정적 html> --renderer-version <버전>]
 node "$CLI" create --file <html> --title "제목" [...]
 node "$CLI" list
 node "$CLI" get --slug <slug>
@@ -43,6 +43,19 @@ node "$CLI" delete --slug <slug>
 ```
 
 출력은 stdout JSON. `create`는 `{ "id": "...", "url": "..." }` 반환.
+
+### renderedHtml 정적 캐시 (spec 아티팩트)
+
+spec 백엔드는 발행 시점 정적 HTML 캐시를 지원한다 (duckblog: ADR 0008):
+
+- `--rendered-html`: `artifact-build` **정적 모드** 산출물(수십 KB). 뷰어가 이 HTML을 그대로
+  서빙해 렌더러 번들을 로드하지 않는다.
+- `--renderer-version`: 산출물을 만든 artifact-renderer 버전 (예: `0.2.0`).
+- **spec과 renderedHtml은 함께 보낸다** — spec만 갱신하면 백엔드가 캐시를 무효화한다
+  (낡은 캐시 서빙 방지). 갱신 시에도 재빌드한 HTML을 같은 요청에 싣는다.
+- **번들 모드(`--bundle`, ~1MB) 산출물은 올리지 않는다** — 상한 초과로 거부된다.
+- 정적 빌드가 거부된 spec($bindState 등)은 renderedHtml 없이 spec만 발행한다 —
+  뷰어가 클라이언트 렌더러로 폴백하며 인터랙션은 그대로 동작한다.
 
 ## 워크플로
 
@@ -83,15 +96,24 @@ CLI="${CLI/#\~/$HOME}"
 
 발행은 **이르게** 한다 — 링크를 확보한 뒤 수정하며 다듬는다.
 
+spec 아티팩트는 발행 직전 정적 빌드를 `build/index.html`에 만들어 함께 넘긴다:
+
 ```bash
+artifact-build --spec ~/artifacts/{slug}/spec.json --out ~/artifacts/{slug}/build/index.html
+
 node "$CLI" create --kind spec \
   --spec ~/artifacts/{slug}/spec.json \
+  --rendered-html ~/artifacts/{slug}/build/index.html \
+  --renderer-version "$(artifact-build --version)" \
   --title "제목" --summary "한 줄 요약" [--visibility public]
 ```
 
-- 이미 발행된 slug면 `update --slug {slug}`로 갱신 (항상 최신본만 저장되는 백엔드가 기본)
+- 정적 빌드가 거부되면($bindState 등) `--rendered-html` 없이 spec만 발행한다 (위 "renderedHtml 정적 캐시" 참조)
+- 이미 발행된 slug면 `update --slug {slug}`로 갱신 (항상 최신본만 저장되는 백엔드가 기본).
+  spec을 바꿨다면 재빌드한 renderedHtml을 같은 요청에 싣는다 — 단독 전송이면 캐시가 무효화된다
 - 출력 JSON의 `url`을 그대로 보고. 없으면 `{urlBase}/{slug}`로 조립
 - 발행 후 `curl -s -o /dev/null -w "%{http_code}" "{url}"`로 200 확인
+- `list` 출력의 `hasRenderedHtml`/`rendererVersion`으로 캐시 상태를 확인할 수 있다
 
 ### 2. 관리
 

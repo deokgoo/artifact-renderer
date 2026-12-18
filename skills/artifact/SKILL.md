@@ -1,7 +1,7 @@
 ---
 name: artifact
 description: Use when the user asks to "make an artifact", build a small web app/widget/demo/dashboard, or create a local page. json-render spec artifacts (19-component catalog incl. HtmlEmbed for custom html). Local-only and zero-dependency — produces a static HTML preview via the artifact-build CLI. Publishing/sharing is a separate skill (artifact-publish).
-version: 2.6.0
+version: 2.7.0
 ---
 
 # Artifact Authoring
@@ -122,6 +122,10 @@ artifact-build --dir ~/artifacts/{slug}
   실시간 인터랙션이 필요할 때만 `--bundle`(~1MB)을 사용한다. 정적으로 렌더링할 수 없으면 빌드가 실패하고
   `--bundle`을 안내한다 — 조용한 폴백은 없다. `$bindState` 바인딩 폼 입력은 정적 모드에서 거부되며,
   표시 전용 폼 입력(리터럴 값)은 경고와 함께 정적 스냅샷으로 렌더링된다.
+- **발행 핸드오프**: 발행(`artifact-publish` 스킬)을 할 계획이면 정적 빌드 산출물을 안정 경로에
+  남긴다 — `artifact-build --spec ~/artifacts/{slug}/spec.json --out ~/artifacts/{slug}/build/index.html`.
+  발행 스킬이 이 파일을 `--rendered-html`로 전달해 뷰어가 렌더러 번들 없이 서빙한다.
+  정적 빌드가 거부된 spec은 build 산출물 없이 spec만 발행한다(뷰어는 클라이언트 렌더러로 폴백).
 - 브라우저 검증(스크린샷·콘솔 확인)은 선택 사항 — 렌더링 이상을 디버깅하거나 사용자가 요청할 때만.
   단 HtmlEmbed 포함 시 390px 레이아웃 프로브(측정 기반 pass/fail)는 발행 전 필수(1.3 검증 참조).
 
