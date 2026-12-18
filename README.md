@@ -131,7 +131,7 @@ Props are defined as zod schemas in `artifactCatalog` (exported), so you can val
 | LinkButton | external link button |
 | DataTable | table (columns + string[][]) |
 | Mermaid | diagram (loaded from CDN on demand) |
-| Chart | line/bar chart (chart.js, lazy-loaded) |
+| Chart | line/bar/doughnut chart (build-time SVG in static mode; chart.js lazy-loaded in --bundle mode) |
 | HtmlEmbed | raw HTML in a sandboxed iframe |
 
 If a request exceeds the catalog, the intended path is to extend the catalog (add a component, rebuild) rather than fall back to raw HTML — except when raw HTML is genuinely the right tool, which is what HtmlEmbed is for.
@@ -214,7 +214,7 @@ All peer dependencies are optional (`peerDependenciesMeta.optional: true`) — p
 - `react` >= 18
 - `@json-render/core`, `@json-render/react` >= 0.23
 - `zod` >= 3
-- `chart.js` (only when using Chart components; Mermaid is CDN-loaded)
+- `chart.js` (only in --bundle mode when using Chart components; static mode renders Chart as build-time SVG. Mermaid is CDN-loaded)
 
 ## License
 
