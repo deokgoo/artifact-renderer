@@ -493,33 +493,12 @@ const graphCheck = step('validate:graph', () => {
       }
     }
     if (el.slots !== undefined) {
-      if (!isPlainObject(el.slots)) {
-        errors.push(`  - elements.${key}.slots: 객체여야 한다 (슬롯 이름 -> 요소 id 배열)`);
-      } else {
-        // 슬롯 이름은 카탈로그 정의와 일치해야 한다 (children은 default 슬롯으로 취급).
-        // 미지 type은 skip — 아래 "알 수 없는 컴포넌트 type" 검사가 이미 보고한다.
-        const comp = components[String(el.type)];
-        const allowed = (comp?.slots ?? []) as readonly string[];
-        for (const [name, arr] of Object.entries(el.slots)) {
-          if (comp && !allowed.includes(name)) {
-            const hint = allowed.length
-              ? `(허용 슬롯: ${allowed.join(', ')})`
-              : '(이 컴포넌트는 슬롯을 받지 않는다)';
-            errors.push(`  - elements.${key}.slots.${name}: 알 수 없는 슬롯 이름 ${hint}`);
-          }
-          if (!Array.isArray(arr)) {
-            errors.push(`  - elements.${key}.slots.${name}: 슬롯 값은 요소 id 배열이어야 한다`);
-          } else {
-            for (const entry of arr) {
-              if (typeof entry !== 'string') {
-                errors.push(
-                  `  - elements.${key}.slots.${name}: 요소 id는 문자열이어야 한다 (받은 값: ${showValue(entry)})`
-                );
-              }
-            }
-          }
-        }
-      }
+      // slots는 어떤 렌더러도 소비하지 않는다: React 컴포넌트는 slots prop을 읽지 않고,
+      // 업스트림(@json-render/react)도 slots.default 사용을 금지하고 children을 지시한다
+      // ("Never use slots.default"). 조용히 누락되는 대신 검증 단계에서 거부한다.
+      errors.push(
+        `  - elements.${key}.slots: slots는 렌더링되지 않습니다 — 기본 슬롯 콘텐츠는 children을 사용하세요`
+      );
     }
     if (el.children !== undefined) {
       if (!Array.isArray(el.children)) {
@@ -579,7 +558,7 @@ const graphCheck = step('validate:graph', () => {
     const refs = edgeOf(f.key);
     if (f.i >= refs.length) {
       // 리프 컴포넌트 children 규칙: 요소당 한 번 (프레임 팝 시점, 자식 루프 밖).
-      // 리프의 slots는 위 슬롯 이름 검사가 이미 보고하므로 여기서는 children만 본다.
+      // 리프의 slots는 위 slots 거부 검사가 이미 보고하므로 여기서는 children만 본다.
       const comp = components[String(el.type)];
       const hasSlotsDef =
         comp !== undefined && Array.isArray(comp.slots) && comp.slots.length > 0;
