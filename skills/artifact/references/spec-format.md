@@ -54,7 +54,7 @@ duck-blog는 이 패키지를 의존성으로 사용한다.
 | LinkButton | href(필수), label(필수), variant(primary/secondary/ghost) | |
 | DataTable | columns(string[]), rows(**string[][]**) | ⚠️ 함 1 |
 | Mermaid | chart(머메이드 소스), caption? | ⚠️ 함 2. CDN에서 로드 — 이 컴포넌트를 쓰는 아티팩트만 네트워크 필요 |
-| Chart | type(line/bar/doughnut), labels(string[]), series({label,data,color?}[]), horizontal?, colorByValue?, cutout?, ySuffix?, height?, caption? | chart.js 지연 로드. colorByValue: 단일 막대 시리즈에 값 부호별 초록/빨강. doughnut: 단일 시리즈, labels=섹션, cutout=중앙 구멍(기본 "62%") |
+| Chart | type(line/bar/doughnut), labels(string[]), series({label,data,color?}[]), horizontal?, colorByValue?, cutout?, ySuffix?, height?, caption? | 정적 모드에서는 빌드 시점 SVG로 렌더링(네트워크 불필요), --bundle 모드에서는 chart.js 지연 로드. colorByValue: 단일 막대 시리즈에 값 부호별 초록/빨강. doughnut: 단일 시리즈, labels=섹션, cutout=중앙 구멍(기본 "62%") |
 | HtmlEmbed | html(필수, 완성 html 문서), height?(100–2000), title?, caption? | sandboxed iframe(srcdoc, allow-scripts만). 부모 tailwind 토큰 미상속 — html 내부에서 스타일 자체 정의. height 생략 시 postMessage 자동 조정. ⚠️ 함 6 |
 
 ### Mermaid vs Chart 선택 규칙 (혼동 금지)

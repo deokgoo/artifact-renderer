@@ -131,7 +131,7 @@ props는 export된 `artifactCatalog`에 zod 스키마로 정의되어 있으므�
 | LinkButton | 외부 링크 버튼 |
 | DataTable | 테이블 (columns + string[][]) |
 | Mermaid | 다이어그램 (필요 시 CDN 로드) |
-| Chart | 라인/바 차트 (chart.js, 지연 로드) |
+| Chart | 라인/바/도넛 차트 (정적 모드는 빌드 시점 SVG, --bundle 모드는 chart.js 지연 로드) |
 | HtmlEmbed | 샌드박스 iframe에 원시 HTML |
 
 카탈로그를 벗어나는 요청이 필요하면, 원시 HTML로 후퇴하기보다 카탈로그를 확장하는 것(컴포넌트 추가 후 재빌드)이 지향점입니다. 다만 원시 HTML이 진정 올바른 도구인 경우가 있는데, 그게 HtmlEmbed의 용도입니다.
@@ -214,7 +214,7 @@ git push --follow-tags
 - `react` >= 18
 - `@json-render/core`, `@json-render/react` >= 0.23
 - `zod` >= 3
-- `chart.js` (Chart 컴포넌트 사용 시에만; Mermaid는 CDN 로드)
+- `chart.js` (--bundle 모드에서 Chart 컴포넌트 사용 시에만; 정적 모드는 빌드 시점 SVG. Mermaid는 CDN 로드)
 
 ## 라이선스
 

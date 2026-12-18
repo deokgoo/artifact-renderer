@@ -12,7 +12,7 @@ version: 2.6.0
 ## 핵심 원칙
 
 - **모든 아티팩트는 spec이다.** 예전에는 spec/html 두 kind가 있었지만 지금은 폐지됐다.
-  커스텀 html이 필요하면 별도 kind가 아니라 spec 안의 **HtmlEmbed 컴포넌트**(18번째)로 삽입한다.
+  커스텀 html이 필요하면 별도 kind가 아니라 spec 안의 **HtmlEmbed 컴포넌트**(19개 카탈로그 중 하나)로 삽입한다.
   html만 있는 아티팩트도 "root가 HtmlEmbed인 spec"으로 표현한다.
 - **무의존 기준선(zero-dependency baseline).** 스킬 + `artifact-renderer` 패키지만 있으면
   로컬 정적 html 산출물을 낼 수 있어야 한다. Firestore·서버·DB·tailwind는 선택 사항이다.
@@ -89,8 +89,9 @@ spec으로 표현 불가한 구간(자유 레이아웃, canvas/애니메이션, 
 ```
 
 - iframe은 `sandbox="allow-scripts"`(allow-same-origin 제외)로 렌더된다 — 보안상 부모 origin 접근 불가.
-- **file:// 프로토콜에서는 sandbox iframe이 생성되지 않는다**(브라우저 보안 제한) — 렌더러가
-  자동으로 인라인 폴백(스크립트 미실행)으로 전환한다. 스크립트 동작까지 확인하려면 http(s)로 서빙한다.
+- **file:// 동작은 모드마다 다르다** — 정적 모드(기본)는 sandbox iframe srcdoc을 항상 출력한다.
+  번들 모드(--bundle)는 file://에서 sandbox iframe이 생성되지 않아(브라우저 보안 제한) 인라인
+  폴백(스크립트 미실행)으로 전환한다. 번들 모드에서 스크립트 동작까지 확인하려면 http(s)로 서빙한다.
 - **부모 tailwind 토큰이 상속되지 않는다** — html 내부에서 `<style>`로 스타일을 자체 정의한다.
 - **height는 생략한다** — postMessage 자동 조정. 고정 height(기본 400)는 좁은 뷰포트에서
   콘텐츠를 잘라낸다.
