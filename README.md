@@ -8,6 +8,10 @@ Render declarative JSON specs into React UI (via [json-render](https://json-rend
 
 Background: [why I built artifact-renderer](https://duckblog.dev/blog/ai/why-i-built-artifact-renderer) (blog post in Korean).
 
+![Demo artifact rendered to static HTML: spec is the source, HTML is a previewable cache](docs/demo.png)
+
+The screenshot above is itself an artifact — rendered from [`examples/demo.spec.json`](examples/demo.spec.json) into a single static HTML file (~25KB). Rebuild it with `artifact-build --spec examples/demo.spec.json`.
+
 ## Quick start
 
 ### Install with an AI agent (easiest)
