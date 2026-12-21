@@ -445,6 +445,188 @@ test('Chart: cutout 파싱 — 유효한 % 값 적용', () => {
   assert.ok(html.includes('<path'), '도넛 path가 없음');
 });
 
+// ── Chart 라벨 지오메트리 회귀 ─────────────────────────────────────────────
+// 라벨이 viewBox(너비 600) 밖으로 잘리거나 막대 슬롯 중심과 어긋나지 않아야 한다.
+
+/** font-size 10 기준 보수적 텍스트 너비 추정 (구현의 추정과 같은 규칙) */
+const estTextWidth = (s) => {
+  let w = 0;
+  for (const ch of s) {
+    if (/[\u1100-\u11ff\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe6f\uff00-\uff60]/.test(ch) || ch === '…') w += 10.5;
+    else if (ch === ' ') w += 3.6;
+    else if ('iljtf.,:;|\'!()[]{}'.includes(ch)) w += 3.6;
+    else if ('mwMW'.includes(ch)) w += 9;
+    else if (ch >= 'A' && ch <= 'Z') w += 7.2;
+    else if (ch >= '0' && ch <= '9') w += 6.2;
+    else if (ch === '%') w += 9;
+    else if (ch === '-') w += 4;
+    else w += 6;
+  }
+  return w;
+};
+
+/** SVG 안 모든 <text>를 절대 좌표로 파싱한다 (g transform 반영). */
+function svgTexts(html) {
+  const svg = html.match(/<svg viewBox[\s\S]*?<\/svg>/)?.[0] ?? '';
+  const out = [];
+  let translateX = 0;
+  const tokenRe =
+    /<g transform="translate\((-?[\d.]+),0\)">|<\/g>|<text x="(-?[\d.]+)" y="(-?[\d.]+)" text-anchor="(\w+)"[^>]*>([^<]*)<\/text>/g;
+  for (const m of svg.matchAll(tokenRe)) {
+    if (m[1] !== undefined) translateX = Number(m[1]);
+    else if (m[0] === '</g>') translateX = 0;
+    else out.push({ x: Number(m[2]) + translateX, y: Number(m[3]), anchor: m[4], text: m[5] });
+  }
+  return out;
+}
+
+const svgRects = (html) =>
+  [...(html.match(/<svg viewBox[\s\S]*?<\/svg>/)?.[0] ?? '').matchAll(
+    /<rect x="(-?[\d.]+)" y="(-?[\d.]+)" width="([\d.]+)" height="([\d.]+)"/g
+  )].map((m) => ({ x: Number(m[1]), y: Number(m[2]), w: Number(m[3]), h: Number(m[4]) }));
+
+/** 모든 라벨의 추정 구간이 viewBox [0, 600] 안에 들어오는지 검사한다. */
+function assertLabelsInsideViewBox(html, label) {
+  for (const t of svgTexts(html)) {
+    const w = estTextWidth(t.text);
+    const left = t.anchor === 'end' ? t.x - w : t.anchor === 'middle' ? t.x - w / 2 : t.x;
+    const right = left + w;
+    assert.ok(left >= -0.5, `${label}: "${t.text}" 왼쪽이 viewBox 밖 (left=${left.toFixed(1)})`);
+    assert.ok(right <= 600.5, `${label}: "${t.text}" 오른쪽이 viewBox 밖 (right=${right.toFixed(1)})`);
+  }
+}
+
+test('Chart 라벨: 세로 막대 카테고리 라벨이 막대 슬롯 중심에 정렬된다', () => {
+  for (const labels of [['Alpha'], ['Alpha', 'Beta'], ['Alpha', 'Beta', 'Gamma']]) {
+    const html = outHtml(
+      build(chartSpec({ type: 'bar', labels, series: [{ label: 's', data: labels.map((_, i) => 10 + i * 5) }] }))
+    );
+    const rects = svgRects(html);
+    assert.equal(rects.length, labels.length);
+    const texts = svgTexts(html);
+    labels.forEach((label, i) => {
+      const t = texts.find((x) => x.text === label);
+      assert.ok(t, `라벨 "${label}"이 없음`);
+      // rect 너비는 간격용으로 1px 줄어 있어 그룹 중심은 x + (w+1)/2
+      const slotCenter = rects[i].x + (rects[i].w + 1) / 2;
+      assert.ok(
+        Math.abs(t.x - slotCenter) < 0.6,
+        `라벨 "${label}" x=${t.x}가 슬롯 중심 ${slotCenter.toFixed(1)}과 어긋남`
+      );
+    });
+    assertLabelsInsideViewBox(html, `bar n=${labels.length}`);
+  }
+});
+
+test('Chart 라벨: 선 차트 첫/마지막 카테고리 라벨이 viewBox 안에 들어온다', () => {
+  const html = outHtml(
+    build(
+      chartSpec({
+        type: 'line',
+        labels: ['First category', 'Middle', 'Last category'],
+        series: [{ label: 's', data: [10, 20, 15] }],
+      })
+    )
+  );
+  assertLabelsInsideViewBox(html, 'line n=3');
+});
+
+test('Chart 라벨: 가로 막대 카테고리 라벨이 플롯 왼쪽에 보이고 수치 눈금이 잘리지 않는다', () => {
+  const html = outHtml(
+    build(
+      chartSpec({
+        type: 'bar',
+        horizontal: true,
+        labels: ['Alpha', 'Beta', 'Gamma'],
+        series: [{ label: 's', data: [10, 20, 15] }],
+      })
+    )
+  );
+  const rects = svgRects(html);
+  const plotLeft = Math.min(...rects.map((r) => r.x));
+  const texts = svgTexts(html);
+  for (const label of ['Alpha', 'Beta', 'Gamma']) {
+    const t = texts.find((x) => x.text === label);
+    assert.ok(t, `라벨 "${label}"이 없음`);
+    assert.equal(t.anchor, 'end');
+    assert.ok(Math.abs(t.x - (plotLeft - 6)) < 0.6, `라벨 "${label}" x=${t.x}, 기대값 ${plotLeft - 6}`);
+  }
+  assertLabelsInsideViewBox(html, 'hbar n=3');
+});
+
+test('Chart 라벨: 긴 카테고리 라벨(영문/한글)이 viewBox를 벗어나지 않는다', () => {
+  const cases = [
+    { type: 'bar', labels: ['First extremely long category name here', 'Second extremely long category name here'] },
+    { type: 'line', labels: ['First extremely long category name here', 'Second extremely long category name here'] },
+    { type: 'bar', horizontal: true, labels: ['A very long category label name', 'Another long category label'] },
+    { type: 'bar', labels: ['아주긴카테고리라벨입니다정말로긴라벨이에요', '두번째아주긴카테고리라벨입니다정말로'] },
+    { type: 'bar', horizontal: true, labels: ['아주긴카테고리라벨입니다정말로', '짧음'] },
+    { type: 'bar', labels: ['x'.repeat(150)] },
+    { type: 'bar', horizontal: true, labels: ['x'.repeat(150), 'y'] },
+  ];
+  for (const c of cases) {
+    const html = outHtml(
+      build(chartSpec({ ...c, series: [{ label: 's', data: c.labels.map((_, i) => 10 + i * 10) }] }))
+    );
+    assertLabelsInsideViewBox(html, `${c.type}${c.horizontal ? ' hbar' : ''} long`);
+  }
+});
+
+test('Chart 라벨: 큰 수치 + 접미사 눈금 라벨이 viewBox를 벗어나지 않는다', () => {
+  for (const horizontal of [false, true]) {
+    const html = outHtml(
+      build(
+        chartSpec({
+          type: 'bar',
+          horizontal,
+          labels: ['A', 'B'],
+          series: [{ label: 's', data: [-1234567, 7654321] }],
+          ySuffix: '만원',
+        })
+      )
+    );
+    assertLabelsInsideViewBox(html, `big values horizontal=${horizontal}`);
+  }
+});
+
+test('Chart 라벨: 라벨이 많으면 겹치지 않게 생략되고 전부 viewBox 안에 있다', () => {
+  const n = 30;
+  const labels = Array.from({ length: n }, (_, i) => `2026-${String(i + 1).padStart(2, '0')}`);
+  const data = Array.from({ length: n }, (_, i) => i + 1);
+  for (const type of ['bar', 'line']) {
+    const html = outHtml(build(chartSpec({ type, labels, series: [{ label: 's', data }] })));
+    assertLabelsInsideViewBox(html, `${type} n=30`);
+    const cat = svgTexts(html)
+      .filter((t) => labels.includes(t.text))
+      .sort((a, b) => a.x - b.x);
+    assert.ok(cat.length >= 2 && cat.length <= 9, `${type}: 카테고리 라벨 ${cat.length}개`);
+    for (let i = 1; i < cat.length; i++) {
+      const prevRight = cat[i - 1].x + estTextWidth(cat[i - 1].text) / 2;
+      const left = cat[i].x - estTextWidth(cat[i].text) / 2;
+      assert.ok(left >= prevRight, `${type}: "${cat[i - 1].text}"와 "${cat[i].text}"가 겹침`);
+    }
+  }
+  // 가로 막대: 세로 간격이 좁으면 카테고리 라벨을 생략해 겹침을 막는다
+  const html = outHtml(
+    build(
+      chartSpec({
+        type: 'bar',
+        horizontal: true,
+        labels: Array.from({ length: n }, (_, i) => `Item ${i + 1}`),
+        series: [{ label: 's', data }],
+      })
+    )
+  );
+  assertLabelsInsideViewBox(html, 'hbar n=30');
+  const cat = svgTexts(html)
+    .filter((t) => t.text.startsWith('Item '))
+    .sort((a, b) => a.y - b.y);
+  assert.ok(cat.length < n, `hbar: 라벨 생략이 없음 (${cat.length}개)`);
+  for (let i = 1; i < cat.length; i++) {
+    assert.ok(cat[i].y - cat[i - 1].y >= 12, `hbar: 라벨 세로 간격 ${cat[i].y - cat[i - 1].y}로 겹침`);
+  }
+});
+
 test('거부: Chart 잘못된 type은 스키마 검증에서 실패', () => {
   const r = build(chartSpec({ type: 'pie', labels: ['가'], series: [{ label: 's', data: [1] }] }));
   assert.notEqual(r.code, 0, `exit 0이 나오면 안 됨\nstderr: ${r.err}`);
