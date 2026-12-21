@@ -34,23 +34,27 @@
 ### 명령
 
 ```bash
-<cli> create --kind spec --spec <spec.json> --title "제목" [--summary "한줄요약"] [--slug <slug>] [--description "설명"] [--visibility public|private]
-<cli> create --file <html> --title "제목" [--summary "한줄요약"] [--slug <slug>] [--description "설명"] [--visibility public|private]
+<cli> create --kind spec --spec <spec.json> --title "제목" [--summary "한줄요약"] [--slug <slug>] [--description "설명"] [--visibility public|private] [--ttl-hours <N|null>]
+<cli> create --file <html> --title "제목" [--summary "한줄요약"] [--slug <slug>] [--description "설명"] [--visibility public|private] [--ttl-hours <N|null>]
 <cli> list
 <cli> get --slug <slug>
-<cli> update --slug <slug> [--file <html>|--spec <json>] [--title "제목"] [--summary "한줄요약"] [--description "설명"] [--visibility public|private]
+<cli> update --slug <slug> [--file <html>|--spec <json>] [--title "제목"] [--summary "한줄요약"] [--description "설명"] [--visibility public|private] [--ttl-hours <N|null>]
 <cli> delete --slug <slug>
 ```
 
 - `--kind spec` (기본): spec JSON을 받아 렌더링된 html을 함께 저장. `--kind html`이면 원본 html만 저장.
 - `--slug` 생략 시 `--title` 또는 파일명에서 슬러그 생성 (중복 시 확인).
 - `--visibility` 기본값은 백엔드 재량이지만 `private`를 권장.
+- `--ttl-hours` (선택): 만료 시간. 양의 수 = 지금부터 N시간 후 만료, `"null"` = 무한 전환.
+  미지정 시 만료 없음(기존값 유지). 만료는 **lazy 삭제** semantics — 만료 후 첫 접근 시
+  삭제되고 404를 반환한다. 백엔드가 TTL을 지원하지 않으면 이 인자를 무시하지 말고
+  오류를 내야 한다 (조용한 누락 방지).
 
 ### 출력 규격
 
 - 모든 명령은 **stdout에 JSON**을 출력한다 (로그·오류는 stderr).
 - `create` → `{ "id": "<slug>", "url": "https://..." }`
-- `list` → `[{ "id", "title", "kind", "summary", "visibility", ... }]`
+- `list` → `[{ "id", "title", "kind", "summary", "visibility", "expiresAt", ... }]` (`expiresAt`은 TTL 설정 시 epoch ms, 없으면 null)
 - `get` → 문서 전체 (spec/html 포함)
 - 실패 시 exit code ≠ 0 + stderr에 원인.
 
