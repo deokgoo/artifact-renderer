@@ -36,7 +36,7 @@ complete setup first, then come back. Never guess a path or invent a CLI.
 The CLI must support these commands (full spec: `docs/publishing-adapter.md` in the repository):
 
 ```bash
-node "$CLI" create --kind spec --spec <spec.json> --title "Title" [--summary "One-line summary"] [--slug <slug>] [--visibility public|private] [--rendered-html <static html> --renderer-version <version>]
+node "$CLI" create --kind spec --spec <spec.json> --title "Title" [--summary "One-line summary"] [--slug <slug>] [--visibility public|private] [--rendered-html <static html> --renderer-version <version>] [--ttl-hours <N|null>]
 node "$CLI" create --file <html> --title "Title" [...]
 node "$CLI" list
 node "$CLI" get --slug <slug>
@@ -58,6 +58,19 @@ Spec backends support a publish-time static HTML cache (duckblog: ADR 0008):
 - **Do not upload bundle mode (`--bundle`, ~1MB) output** — it is rejected for exceeding the size limit.
 - A spec whose static build was rejected ($bindState, watch, etc.) is published as spec-only, without renderedHtml —
   the viewer falls back to the client renderer and interaction works as-is.
+
+### Expiration (TTL)
+
+Both create and update set expiration via `--ttl-hours`:
+
+- `--ttl-hours <N>`: expires N hours from now (positive number).
+- `--ttl-hours null`: make it permanent — clears `expiresAt`.
+- If omitted: create has no expiration, update keeps the existing expiration.
+- Expiration uses **lazy deletion** semantics — on first access after expiry the document is deleted and 404 is returned.
+  (If the backend does not support TTL, the CLI must error rather than ignore the argument.)
+- Convert natural-language expiration requests to hours: "until today" = hours remaining until 23:59:59
+  in the user's timezone, "3 days" = 72, "2 hours" = 2, etc. Tell the user the conversion basis in one line.
+- After setting it, verify via `expiresAt` in the `get`/`list` output (epoch ms, null if none).
 
 ## Workflow
 
@@ -114,7 +127,9 @@ node "$CLI" create --kind spec \
 - If the slug is already published, update with `update --slug {slug}` (backends that keep only the latest version are the default).
   If the spec changed, include the rebuilt renderedHtml in the same request — sending the spec alone invalidates the cache
 - Report the `url` from the output JSON as-is. If absent, assemble `{urlBase}/{slug}`
-- After publishing, verify a 200 with `curl -s -o /dev/null -w "%{http_code}" "{url}"`
+- After publishing, verify a 200 with `curl -s -o /dev/null -w "%{http_code}" "{url}"`. Note: if the viewer
+  renders missing documents client-side, a 200 on the page URL does not prove existence —
+  in that case verify existence via the backend API route or `get --slug`.
 - Cache state can be checked via `hasRenderedHtml`/`rendererVersion` in the `list` output
 
 ### 2. Manage

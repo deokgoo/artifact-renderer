@@ -34,7 +34,7 @@ description: Publish a locally finalized artifact to a user-configured backend a
 CLI는 다음 명령을 지원해야 한다 (상세 명세: 저장소 `docs/publishing-adapter.md`):
 
 ```bash
-node "$CLI" create --kind spec --spec <spec.json> --title "제목" [--summary "한줄요약"] [--slug <slug>] [--visibility public|private] [--rendered-html <정적 html> --renderer-version <버전>]
+node "$CLI" create --kind spec --spec <spec.json> --title "제목" [--summary "한줄요약"] [--slug <slug>] [--visibility public|private] [--rendered-html <정적 html> --renderer-version <버전>] [--ttl-hours <N|null>]
 node "$CLI" create --file <html> --title "제목" [...]
 node "$CLI" list
 node "$CLI" get --slug <slug>
@@ -56,6 +56,19 @@ spec 백엔드는 발행 시점 정적 HTML 캐시를 지원한다 (duckblog: AD
 - **번들 모드(`--bundle`, ~1MB) 산출물은 올리지 않는다** — 상한 초과로 거부된다.
 - 정적 빌드가 거부된 spec($bindState 등)은 renderedHtml 없이 spec만 발행한다 —
   뷰어가 클라이언트 렌더러로 폴백하며 인터랙션은 그대로 동작한다.
+
+### 만료 (TTL)
+
+create/update 모두 `--ttl-hours`로 만료를 설정한다:
+
+- `--ttl-hours <N>`: 지금부터 N시간 후 만료 (양의 수).
+- `--ttl-hours null`: 무한 전환 — `expiresAt`를 비운다.
+- 미지정 시: create는 만료 없음, update는 기존 만료 유지.
+- 만료는 **lazy 삭제** semantics — 만료 후 첫 접근 시 문서가 삭제되고 404를 반환한다.
+  (백엔드가 TTL을 지원하지 않으면 CLI는 인자를 무시하지 않고 오류를 내야 한다.)
+- 자연어 만료 요청은 시간 단위로 환산한다: "오늘로 설정" = 그날 23:59:59 사용자 시간대까지 남은
+  시간, "3일" = 72, "2시간" = 2 등. 환산 근거는 사용자에게 한 줄로 알린다.
+- 설정 후 `get`/`list`의 `expiresAt`(epoch ms, 없으면 null)로 확인한다.
 
 ## 워크플로
 
@@ -112,7 +125,9 @@ node "$CLI" create --kind spec \
 - 이미 발행된 slug면 `update --slug {slug}`로 갱신 (항상 최신본만 저장되는 백엔드가 기본).
   spec을 바꿨다면 재빌드한 renderedHtml을 같은 요청에 싣는다 — 단독 전송이면 캐시가 무효화된다
 - 출력 JSON의 `url`을 그대로 보고. 없으면 `{urlBase}/{slug}`로 조립
-- 발행 후 `curl -s -o /dev/null -w "%{http_code}" "{url}"`로 200 확인
+- 발행 후 `curl -s -o /dev/null -w "%{http_code}" "{url}"`로 200 확인. 단, 뷰어가
+  문서 없음을 클라이언트에서 렌더하는 구성이면 페이지 URL의 200은 존재 증명이 아니다 —
+  이 경우 백엔드 API 라우트 또는 `get --slug`로 존재를 확인한다.
 - `list` 출력의 `hasRenderedHtml`/`rendererVersion`으로 캐시 상태를 확인할 수 있다
 
 ### 2. 관리

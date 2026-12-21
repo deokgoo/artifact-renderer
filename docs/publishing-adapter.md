@@ -36,23 +36,27 @@ Validation rules (when writing the config):
 ### Commands
 
 ```bash
-<cli> create --kind spec --spec <spec.json> --title "Title" [--summary "One-line summary"] [--slug <slug>] [--description "Description"] [--visibility public|private]
-<cli> create --file <html> --title "Title" [--summary "One-line summary"] [--slug <slug>] [--description "Description"] [--visibility public|private]
+<cli> create --kind spec --spec <spec.json> --title "Title" [--summary "One-line summary"] [--slug <slug>] [--description "Description"] [--visibility public|private] [--ttl-hours <N|null>]
+<cli> create --file <html> --title "Title" [--summary "One-line summary"] [--slug <slug>] [--description "Description"] [--visibility public|private] [--ttl-hours <N|null>]
 <cli> list
 <cli> get --slug <slug>
-<cli> update --slug <slug> [--file <html>|--spec <json>] [--title "Title"] [--summary "One-line summary"] [--description "Description"] [--visibility public|private]
+<cli> update --slug <slug> [--file <html>|--spec <json>] [--title "Title"] [--summary "One-line summary"] [--description "Description"] [--visibility public|private] [--ttl-hours <N|null>]
 <cli> delete --slug <slug>
 ```
 
 - `--kind spec` (default): accept a spec JSON and store it together with the rendered html. With `--kind html`, store only the original html.
 - If `--slug` is omitted, derive the slug from `--title` or the file name (confirm on duplicates).
 - The `--visibility` default is up to the backend, but `private` is recommended.
+- `--ttl-hours` (optional): expiration. A positive number = expires N hours from now, `"null"` = make it
+  permanent. If omitted, no expiration (existing value kept). Expiration uses **lazy deletion** semantics —
+  on first access after expiry the document is deleted and 404 is returned. If the backend does not support
+  TTL, it must error on this argument rather than ignore it (no silent drops).
 
 ### Output format
 
 - Every command prints **JSON to stdout** (logs and errors go to stderr).
 - `create` → `{ "id": "<slug>", "url": "https://..." }`
-- `list` → `[{ "id", "title", "kind", "summary", "visibility", ... }]`
+- `list` → `[{ "id", "title", "kind", "summary", "visibility", "expiresAt", ... }]` (`expiresAt` is epoch ms when TTL is set, otherwise null)
 - `get` → the full document (including spec/html)
 - On failure, exit code ≠ 0 with the cause on stderr.
 
