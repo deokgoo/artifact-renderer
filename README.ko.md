@@ -6,6 +6,8 @@
 
 **하나의 저장소, 전부 포함:** 렌더러 라이브러리, `artifact-build` CLI(CLI 실행 기준 런타임 의존성 0, React 사전 번들), 에이전트 스킬.
 
+배경 글: [artifact-renderer를 만든 이유](https://duckblog.dev/blog/ai/why-i-built-artifact-renderer) (한국어 블로그 글).
+
 ## 빠른 시작
 
 ### AI 에이전트로 설치 (가장 쉬움)
@@ -55,16 +57,36 @@ cp -R "$(npm root -g)/artifact-renderer/skills/"* "$SKILLS_DIR/"
 
 ### 3. 페이지 직접 빌드 (에이전트 없이)
 
-```bash
-artifact-build --spec spec.json --out preview.html
-open preview.html
+최소 spec을 `spec.json`으로 저장하세요:
+
+```json
+{
+  "root": "page",
+  "elements": {
+    "page": { "type": "Stack", "props": { "gap": 16 }, "children": ["title", "intro", "card"] },
+    "title": { "type": "Text", "props": { "content": "Hello, artifact", "variant": "h1" } },
+    "intro": { "type": "Text", "props": { "content": "A declarative JSON spec, rendered to a single static HTML file.", "variant": "body" } },
+    "card": { "type": "Card", "props": { "title": "At a glance" }, "children": ["stat", "badge"] },
+    "stat": { "type": "Stat", "props": { "label": "Components", "value": "19" } },
+    "badge": { "type": "Badge", "props": { "label": "static by default", "tone": "success" } }
+  }
+}
 ```
 
-옵션은 `--help` 참고. 출력물은 모든 것이 인라인된 단일 HTML 파일입니다.
+그다음 빌드하고 결과물을 브라우저에서 열면 됩니다:
+
+```bash
+artifact-build --spec spec.json --out preview.html
+# {"preview":"preview.html","sizeKB":18,"validated":true,"mode":"static","warnings":0}
+```
+
+위 spec은 약 18KB의 자체 완결 단일 HTML 파일로 빌드됩니다(정적 렌더링, React 번들 없음). 옵션은 `--help` 참고.
+
+spec 최상위에 선택 필드 `lang`(페이지 `<html lang>`, 기본 `en`)과 `title`(페이지 `<title>`, 기본 `Artifact — {spec 파일명}`)도 지정할 수 있습니다.
 
 ## CLI 상세
 
-- **런타임 의존성 0 (CLI 한정).** React 렌더러는 패키지 빌드 시점에 CLI에 사전 번들되고 출력 HTML에 인라인됩니다. 런타임에는 Node 내장 모듈(`fs`, `path`, `os`, `url`)만 사용합니다. 라이브러리 진입점(`import ... from 'artifact-renderer'`)은 `react`, `@json-render/core`, `@json-render/react`, `zod`를 선택(optional) peer dependency로 선언합니다 — 라이브러리 형태를 쓸 때만 설치하면 되고, CLI는 이를 전혀 요구하지 않습니다.
+- **런타임 의존성 0 (CLI 한정).** React 렌더러는 패키지 빌드 시점에 CLI 패키지에 사전 번들되지만, 출력 HTML에 인라인되는 것은 `--bundle` 모드일 때만입니다. 기본 정적 출력에는 React가 들어가지 않습니다. 런타임에는 Node 내장 모듈(`fs`, `path`, `os`, `url`)만 사용합니다. 라이브러리 진입점(`import ... from 'artifact-renderer'`)은 `react`, `@json-render/core`, `@json-render/react`, `zod`를 선택(optional) peer dependency로 선언합니다 — 라이브러리 형태를 쓸 때만 설치하면 되고, CLI는 이를 전혀 요구하지 않습니다.
 - **Mermaid는 CDN에서 로드**됩니다(`mermaid@11.12.0`, jsdelivr 경유) — spec에 실제로 Mermaid 컴포넌트가 있을 때만. Mermaid 없는 아티팩트는 완전 오프라인.
 - **HtmlEmbed**는 spec이 샌드박스 iframe(`srcdoc`, `allow-scripts` 전용)에 원시 HTML을 삽입할 수 있게 하며, 높이 자동 동기화를 지원합니다.
 
@@ -72,8 +94,8 @@ open preview.html
 
 - **정적 렌더링 (기본).** 출력 HTML에 React 번들이 들어가지 않는다 — Tailwind CSS와 정적으로 렌더링된 마크업만 인라인된다. typical spec 기준 실측: 정적 ~22KB vs 번들 ~981KB. Chart는 빌드 시점 SVG로, Mermaid는 원문 차트 텍스트 `<pre>` 폴백 + CDN 부트스트랩 스크립트로 렌더링된다(CDN 실패 시에도 원문이 보인다).
 - **`--bundle` (인터랙티브 모드).** React 번들(~1MB)을 인라인해 브라우저에서 런타임 렌더링한다. 상태 연동(폼 입력의 `$bindState` 바인딩)이나 실시간 인터랙션이 필요한 아티팩트에 사용한다.
-- **조용한 폴백 없음.** 정적으로 렌더링할 수 없으면 빌드가 실패하고 `--bundle` 사용을 안내한다. `$bindState` 바인딩 폼 입력은 정적 모드에서 거부된다(`--bundle`에서는 동작). 표시 전용 폼 입력(리터럴 값)은 경고와 함께 정적 스냅샷으로 렌더링된다. Button `press` / LinkButton `click` 이벤트는 정적 모드에서 죽은 코드이므로 경고가 기록된다(LinkButton의 `href`는 정적에서도 동작).
-- **결정성.** 동일 spec + 동일 렌더러 버전 → 바이트 동일 출력(페이지 제목은 spec 파일명에서 파생되므로 파일명까지 동일해야 한다).
+- **조용한 폴백 없음.** 정적으로 렌더링할 수 없으면 빌드가 실패하고 `--bundle` 사용을 안내한다. `$bindState` 바인딩 폼 입력과 `watch` 상태 감시자는 정적 모드에서 거부된다(`--bundle`에서는 동작). 표시 전용 폼 입력(리터럴 값)은 경고와 함께 정적 스냅샷으로 렌더링된다. Button `press` / LinkButton `click` 이벤트는 정적 모드에서 죽은 코드이므로 경고가 기록된다(LinkButton의 `href`는 정적에서도 동작).
+- **결정성.** 동일 spec + 동일 렌더러 버전 → 바이트 동일 출력(spec에 `title`이 없으면 페이지 제목은 spec 파일명에서 파생되므로 파일명까지 동일해야 한다).
 - **spec 임베드/추출.** 출력 HTML은 정규화 spec을 `<script type="application/json" id="artifact-renderer-spec" data-version="..." data-sha256="...">`에 임베드한다. `artifact-build --extract-spec <html> [--out <spec.json>]`으로 sha256 무결성 검증 + 전체 재검증을 거쳐 추출한다(버전 불일치 → 경고 후 계속, 스키마 위반 → 거부).
 
 ## 라이브러리 사용법 (React 앱)
@@ -138,7 +160,7 @@ props는 export된 `artifactCatalog`에 zod 스키마로 정의되어 있으므�
 
 ## 발행 (선택사항)
 
-로컬 정적 HTML이 기본이자 완전한 출력입니다. 발행은 별도의 옵트인 단계로, `artifact-publish` 스킬이 config를 읽고 **본인이 만든 CLI**를 통해 발행합니다(백엔드는 자유 — Firestore 기반 서버, git 레지스트리, 정적 호스팅 등). `publish-init` 위저드를 한 번 실행("아티팩트 발행 설정해줘")하면 그 외 워크플로는 전혀 달라지지 않습니다. CLI 계약 명세는 [docs/publishing-adapter.md](docs/publishing-adapter.md) 참고.
+로컬 정적 HTML이 기본이자 완전한 출력입니다. 발행은 별도의 옵트인 단계로, `artifact-publish` 스킬이 config를 읽고 **본인이 만든 CLI**를 통해 발행합니다(백엔드는 자유 — Firestore 기반 서버, git 레지스트리, 정적 호스팅 등). `publish-init` 위저드를 한 번 실행("아티팩트 발행 설정해줘")하면 그 외 워크플로는 전혀 달라지지 않습니다. CLI 계약 명세는 [docs/publishing-adapter.ko.md](docs/publishing-adapter.ko.md) 참고 (영어판: [docs/publishing-adapter.md](docs/publishing-adapter.md)).
 
 ### 발행 설정
 
@@ -177,13 +199,16 @@ skills/
   publish-init/      # 발행 최초 설정 위저드
   artifact-publish/  # 발행 어댑터 (config 기반)
 docs/
-  publishing-adapter.md  # 커스텀 발행 백엔드용 CLI 계약 명세
+  publishing-adapter.md     # 커스텀 발행 백엔드용 CLI 계약 명세 (영어)
+  publishing-adapter.ko.md  # 한국어판
 src/
   index.ts           # 라이브러리 진입점 (ArtifactSpecRenderer, artifactCatalog)
   cli.ts             # artifact-build CLI
-  cliEntry.tsx       # 렌더러 번들 진입점 (CLI에 사전 번들됨)
+  cliEntry.tsx       # 렌더러 번들 진입점 (CLI에 사전 번들됨, --bundle 모드)
   ArtifactSpecRenderer.tsx
   artifactCatalog.ts # 19개 컴포넌트의 zod 스키마
+  staticRenderer.ts  # 빌드 시점 정적 HTML 렌더러 (기본 모드)
+  staticChart.ts     # 빌드 시점 Chart → SVG 렌더링
 dist/                # 빌드 출력물 (npm에 게시)
 ```
 
@@ -195,7 +220,7 @@ npm run build        # tsup (라이브러리 + cli + 렌더러 번들) + tailwin
 npm link             # 또는: npm install -g . — CLI를 로컬에서 체험
 ```
 
-CLI는 `dist/renderer-bundle.js`와 `dist/styles.css`를 HTML 출력에 인라인하며, `</script` / `</style` 리터럴을 이스케이프 처리해 인라인이 페이지를 깨뜨리는 일이 없도록 합니다.
+CLI는 모든 HTML 출력에 `dist/styles.css`를 인라인하고, `dist/renderer-bundle.js`는 `--bundle` 모드에서만 인라인하며, `</script` / `</style` 리터럴을 이스케이프 처리해 인라인이 페이지를 깨뜨리는 일이 없도록 합니다.
 
 ### 버전 업
 
