@@ -1,0 +1,179 @@
+{
+  "elements": {
+    "alert": {
+      "props": {
+        "message": "HTML is a previewable cache. To change the artifact, edit the spec and rebuild \u2014 never the HTML.",
+        "title": "The spec is the source",
+        "tone": "info"
+      },
+      "type": "Alert"
+    },
+    "badgeRow": {
+      "children": [
+        "badgeStatic",
+        "badgeSpec"
+      ],
+      "props": {
+        "direction": "horizontal",
+        "gap": 8,
+        "wrap": true
+      },
+      "type": "Stack"
+    },
+    "badgeSpec": {
+      "props": {
+        "label": "spec embedded",
+        "tone": "info"
+      },
+      "type": "Badge"
+    },
+    "badgeStatic": {
+      "props": {
+        "label": "static HTML",
+        "tone": "success"
+      },
+      "type": "Badge"
+    },
+    "chartCard": {
+      "children": [
+        "barBundle",
+        "barStatic",
+        "chartNote"
+      ],
+      "props": {
+        "subtitle": "Static rendering vs inlining the React renderer",
+        "title": "Output size"
+      },
+      "type": "Card"
+    },
+    "page": {
+      "children": [
+        "badgeRow",
+        "title",
+        "subtitle",
+        "stats",
+        "chartCard",
+        "tableCard",
+        "alert"
+      ],
+      "props": {
+        "gap": 16,
+        "padding": 24
+      },
+      "type": "Stack"
+    },
+    "statComponents": {
+      "props": {
+        "hint": "zod-validated props",
+        "label": "Catalog components",
+        "value": "19"
+      },
+      "type": "Stat"
+    },
+    "statDeps": {
+      "props": {
+        "hint": "Node built-ins only",
+        "label": "Runtime dependencies",
+        "value": "0"
+      },
+      "type": "Stat"
+    },
+    "statSize": {
+      "props": {
+        "hint": "no renderer bundle",
+        "label": "Typical output",
+        "value": "~18 KB"
+      },
+      "type": "Stat"
+    },
+    "stats": {
+      "children": [
+        "statComponents",
+        "statSize",
+        "statDeps"
+      ],
+      "props": {
+        "direction": "horizontal",
+        "gap": 12,
+        "wrap": true
+      },
+      "type": "Stack"
+    },
+    "subtitle": {
+      "props": {
+        "content": "A declarative JSON spec, validated against a fixed component catalog, rendered once to a self-contained HTML file. The spec stays embedded, so you can extract, edit, and rebuild it later.",
+        "variant": "muted"
+      },
+      "type": "Text"
+    },
+    "table": {
+      "props": {
+        "columns": [
+          "Step",
+          "What happens"
+        ],
+        "rows": [
+          [
+            "1. Write",
+            "The AI emits a JSON spec against the catalog"
+          ],
+          [
+            "2. Validate",
+            "Schema, graph structure, and href allowlist checks"
+          ],
+          [
+            "3. Render",
+            "One static, self-contained HTML file"
+          ],
+          [
+            "4. Edit",
+            "Extract the embedded spec, change it, rebuild"
+          ]
+        ]
+      },
+      "type": "DataTable"
+    },
+    "tableCard": {
+      "children": [
+        "table"
+      ],
+      "props": {
+        "title": "How it works"
+      },
+      "type": "Card"
+    },
+    "title": {
+      "props": {
+        "content": "Your AI writes a spec, not HTML",
+        "variant": "h1"
+      },
+      "type": "Text"
+    },
+    "barBundle": {
+      "type": "ProgressBar",
+      "props": {
+        "label": "--bundle \u2014 1,005 KB",
+        "value": 1005,
+        "max": 1005
+      }
+    },
+    "barStatic": {
+      "type": "ProgressBar",
+      "props": {
+        "label": "static (default) \u2014 19 KB",
+        "value": 19,
+        "max": 1005
+      }
+    },
+    "chartNote": {
+      "type": "Text",
+      "props": {
+        "content": "Same spec, same page. Static rendering ships markup, not the renderer.",
+        "variant": "caption"
+      }
+    }
+  },
+  "lang": "en",
+  "root": "page",
+  "title": "artifact-renderer \u2014 demo"
+}
