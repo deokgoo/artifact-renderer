@@ -8,7 +8,10 @@
     "artifact",
     "spec",
     "renderer",
-    "generative-ui"
+    "generative-ui",
+    "ai-agent",
+    "claude-code",
+    "static-html"
   ],
   "license": "MIT",
   "author": "deokgoo",
@@ -34,6 +37,7 @@
     "dist",
     "skills",
     "docs/publishing-adapter.md",
+    "docs/publishing-adapter.ko.md",
     "README.md",
     "README.ko.md",
     "LICENSE"

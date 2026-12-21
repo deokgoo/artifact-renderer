@@ -114,7 +114,7 @@ test('기본 모드는 정적 렌더링이다', () => {
   const j = outJson(r);
   assert.equal(j.mode, 'static');
   assert.equal(j.validated, true);
-  assert.ok(r.err.includes('판정: mode=static warnings='), `stderr: ${r.err}`);
+  assert.ok(r.err.includes('verdict: mode=static warnings='), `stderr: ${r.err}`);
 });
 
 test('--bundle 모드: React 번들 인라인', () => {
@@ -125,7 +125,7 @@ test('--bundle 모드: React 번들 인라인', () => {
   const html = fs.readFileSync(j.preview, 'utf8');
   assert.ok(html.includes('<div id="root">'), 'bundle 모드 html에 root div가 없음');
   assert.ok(html.length > 100_000, `bundle 모드가 너무 작다: ${html.length}B`);
-  assert.ok(r.err.includes('판정: mode=bundle warnings='), `stderr: ${r.err}`);
+  assert.ok(r.err.includes('verdict: mode=bundle warnings='), `stderr: ${r.err}`);
 });
 
 test('정적 출력에 React 런타임이 없다', () => {
@@ -141,9 +141,9 @@ test('정적 출력에 React 런타임이 없다', () => {
 
 test('판정 로그 형식: 한 줄 + 경고 행', () => {
   const r = build(basicSpec);
-  assert.match(r.err, /^판정: mode=static warnings=\d+$/m);
+  assert.match(r.err, /^verdict: mode=static warnings=\d+$/m);
   // Button press 경고가 한 행으로 기록된다
-  assert.ok(r.err.includes('  경고: "btn"(Button)의 press 이벤트'), `stderr: ${r.err}`);
+  assert.ok(r.err.includes('  warning: "btn" (Button) press event'), `stderr: ${r.err}`);
 });
 
 test('최종 JSON에 mode/warnings 필드가 있다', () => {
@@ -175,10 +175,10 @@ for (const [type, props] of [
     );
     const r = build(spec);
     assert.notEqual(r.code, 0, `exit 0이 나오면 안 됨\nstderr: ${r.err}`);
-    assert.ok(r.err.includes('정적 렌더링 거부'), `stderr에 거부 메시지가 없음:\n${r.err}`);
+    assert.ok(r.err.includes('static rendering rejected'), `stderr에 거부 메시지가 없음:\n${r.err}`);
     assert.ok(r.err.includes('$bindState'), `stderr에 $bindState 언급이 없음:\n${r.err}`);
     assert.ok(
-      r.err.includes('--bundle 플래그로 인터랙티브 모드를 사용하세요'),
+      r.err.includes('use the --bundle flag for interactive mode'),
       `--bundle 안내가 없음:\n${r.err}`
     );
   });
@@ -200,10 +200,10 @@ test('거부: watch 상태 감시자 요소', () => {
   );
   const r = build(spec);
   assert.notEqual(r.code, 0, `exit 0이 나오면 안 됨\nstderr: ${r.err}`);
-  assert.ok(r.err.includes('정적 렌더링 거부'), `stderr에 거부 메시지가 없음:\n${r.err}`);
+  assert.ok(r.err.includes('static rendering rejected'), `stderr에 거부 메시지가 없음:\n${r.err}`);
   assert.ok(r.err.includes('watch'), `stderr에 watch 언급이 없음:\n${r.err}`);
   assert.ok(
-    r.err.includes('--bundle 플래그로 인터랙티브 모드를 사용하세요'),
+    r.err.includes('use the --bundle flag for interactive mode'),
     `--bundle 안내가 없음:\n${r.err}`
   );
 });
@@ -234,7 +234,7 @@ test('경고: 표시 전용 폼 입력은 정적 스냅샷', () => {
   );
   const r = build(spec);
   assert.equal(r.code, 0, `stderr: ${r.err}`);
-  assert.ok(r.err.includes('표시 전용 폼 입력'), `stderr: ${r.err}`);
+  assert.ok(r.err.includes('display-only form input'), `stderr: ${r.err}`);
   const j = outJson(r);
   assert.equal(j.warnings, 1);
   const html = fs.readFileSync(j.preview, 'utf8');
@@ -253,7 +253,7 @@ test('경고: Button press 이벤트는 죽은 코드', () => {
   );
   const r = build(spec);
   assert.equal(r.code, 0, `stderr: ${r.err}`);
-  assert.ok(r.err.includes('press 이벤트는 정적 모드에서 동작하지 않습니다'), `stderr: ${r.err}`);
+  assert.ok(r.err.includes('press event does not work in static mode'), `stderr: ${r.err}`);
 });
 
 /** LinkButton: click emit은 경고, href는 정적에서도 동작. */
@@ -272,7 +272,7 @@ test('LinkButton: href는 정적에서 동작, click emit은 경고', () => {
   );
   const r = build(spec);
   assert.equal(r.code, 0, `stderr: ${r.err}`);
-  assert.ok(r.err.includes('click 이벤트는 정적 모드에서 동작하지 않습니다'), `stderr: ${r.err}`);
+  assert.ok(r.err.includes('click event does not work in static mode'), `stderr: ${r.err}`);
   const html = outHtml(r);
   assert.ok(html.includes('href="https://example.com"'), 'href가 정적 출력에 없음');
   assert.ok(html.includes('target="_blank"'), 'target="_blank"가 없음');
@@ -309,8 +309,8 @@ test('거부: Mermaid 빈 chart 텍스트', () => {
   );
   const r = build(spec);
   assert.notEqual(r.code, 0, `exit 0이 나오면 안 됨\nstderr: ${r.err}`);
-  assert.ok(r.err.includes('정적 렌더링 거부'), `stderr: ${r.err}`);
-  assert.ok(r.err.includes('chart 텍스트가 비어'), `stderr: ${r.err}`);
+  assert.ok(r.err.includes('static rendering rejected'), `stderr: ${r.err}`);
+  assert.ok(r.err.includes('chart text is empty'), `stderr: ${r.err}`);
 });
 
 // ── Chart SVG 정적 렌더 엣지 케이스 ───────────────────────────────────────
@@ -358,7 +358,7 @@ test('Chart: colorByValue 다중 시리즈 → 팔레트 대체 + 경고', () =>
     })
   );
   assert.equal(r.code, 0, `stderr: ${r.err}`);
-  assert.ok(r.err.includes('colorByValue는 bar 단일 시리즈 전용'), `stderr: ${r.err}`);
+  assert.ok(r.err.includes('colorByValue only applies to single-series bar'), `stderr: ${r.err}`);
   const html = outHtml(r);
   // 팔레트 색상으로 대체: 시리즈별 첫 색 #2563eb / #dc2626
   assert.ok(html.includes('fill="#2563eb"'), '팔레트 1번 색이 없음');
@@ -425,13 +425,13 @@ test('Chart: ySuffix가 y축 눈금에 붙는다', () => {
 test('Chart: horizontal은 line에서 무시 + 경고', () => {
   const r = build(chartSpec({ type: 'line', labels: ['가', '나'], series: [{ label: 's', data: [1, 2] }], horizontal: true }));
   assert.equal(r.code, 0, `stderr: ${r.err}`);
-  assert.ok(r.err.includes('horizontal은 bar 전용'), `stderr: ${r.err}`);
+  assert.ok(r.err.includes('horizontal only applies to bar'), `stderr: ${r.err}`);
 });
 
 test('Chart: doughnut 음수 → 0 처리 + 경고', () => {
   const r = build(chartSpec({ type: 'doughnut', labels: ['가', '나', '다'], series: [{ label: 's', data: [10, -5, 5] }] }));
   assert.equal(r.code, 0, `stderr: ${r.err}`);
-  assert.ok(r.err.includes('doughnut에 음수 값이 있어 0으로 처리'), `stderr: ${r.err}`);
+  assert.ok(r.err.includes('doughnut has negative values; treated as 0'), `stderr: ${r.err}`);
   const html = outHtml(r);
   // 0이 된 세그먼트는 그려지지 않음 → path 2개
   assert.equal(countOf(html, '<path'), 2, `도넛 path가 2개가 아님`);
@@ -448,14 +448,14 @@ test('Chart: cutout 파싱 — 유효한 % 값 적용', () => {
 test('거부: Chart 잘못된 type은 스키마 검증에서 실패', () => {
   const r = build(chartSpec({ type: 'pie', labels: ['가'], series: [{ label: 's', data: [1] }] }));
   assert.notEqual(r.code, 0, `exit 0이 나오면 안 됨\nstderr: ${r.err}`);
-  assert.ok(r.err.includes('spec 스키마 검증 실패'), `stderr: ${r.err}`);
+  assert.ok(r.err.includes('spec schema validation failed'), `stderr: ${r.err}`);
 });
 
 test('거부: Chart data 길이 불일치는 스키마 검증에서 실패', () => {
   const r = build(chartSpec({ labels: ['가', '나'], series: [{ label: 's', data: [1] }] }));
   assert.notEqual(r.code, 0, `exit 0이 나오면 안 됨\nstderr: ${r.err}`);
-  assert.ok(r.err.includes('spec 스키마 검증 실패'), `stderr: ${r.err}`);
-  assert.ok(r.err.includes('data 길이'), `stderr: ${r.err}`);
+  assert.ok(r.err.includes('spec schema validation failed'), `stderr: ${r.err}`);
+  assert.ok(r.err.includes('data length'), `stderr: ${r.err}`);
 });
 
 // ── 결정성 ────────────────────────────────────────────────────────────────
@@ -508,7 +508,7 @@ test('왕복: 정적 빌드 → 추출 --out → 임베드 spec과 바이트 동
   assert.equal(extracted, emb.json, '추출 spec이 임베드 spec과 다르다');
   // 픽스처(정규화 no-op)와도 동일해야 한다
   assert.deepEqual(JSON.parse(extracted), basicSpec);
-  assert.ok(er.err.includes('sha256 검증 통과'), `stderr: ${er.err}`);
+  assert.ok(er.err.includes('sha256 verified'), `stderr: ${er.err}`);
 });
 
 test('왕복: 추출 stdout → JSON 파싱 결과 동일', () => {
@@ -611,7 +611,7 @@ test('무결성: 변조된 html → sha256 불일치 거부', () => {
   fs.writeFileSync(tampered, html);
   const er = run(['--extract-spec', tampered]);
   assert.notEqual(er.code, 0, `exit 0이 나오면 안 됨\nstderr: ${er.err}`);
-  assert.ok(er.err.includes('sha256 불일치'), `stderr: ${er.err}`);
+  assert.ok(er.err.includes('sha256 mismatch'), `stderr: ${er.err}`);
 });
 
 test('버전 불일치: 경고 후 재검증 계속 (exit 0)', () => {
@@ -623,7 +623,7 @@ test('버전 불일치: 경고 후 재검증 계속 (exit 0)', () => {
   fs.writeFileSync(f, html);
   const er = run(['--extract-spec', f]);
   assert.equal(er.code, 0, `stderr: ${er.err}`);
-  assert.ok(er.err.includes('버전') && er.err.includes('다릅니다'), `stderr: ${er.err}`);
+  assert.ok(er.err.includes('version') && er.err.includes('differs'), `stderr: ${er.err}`);
   assert.deepEqual(JSON.parse(er.out), basicSpec);
 });
 
@@ -632,7 +632,7 @@ test('거부: spec 스크립트 없는 html', () => {
   fs.writeFileSync(f, '<!doctype html><html><body>no spec</body></html>');
   const er = run(['--extract-spec', f]);
   assert.notEqual(er.code, 0, `exit 0이 나오면 안 됨\nstderr: ${er.err}`);
-  assert.ok(er.err.includes('artifact-renderer-spec 스크립트를 찾을 수 없습니다'), `stderr: ${er.err}`);
+  assert.ok(er.err.includes('could not find the artifact-renderer-spec script'), `stderr: ${er.err}`);
 });
 
 // ── 추출 모드 배타 가드 ───────────────────────────────────────────────────
@@ -640,19 +640,19 @@ test('거부: spec 스크립트 없는 html', () => {
 test('배타: --extract-spec + --spec 동시 사용 거부', () => {
   const er = run(['--extract-spec', 'x.html', '--spec', 'y.json']);
   assert.notEqual(er.code, 0, `exit 0이 나오면 안 됨`);
-  assert.ok(er.err.includes('--extract-spec는 --spec/--dir와 동시에 사용할 수 없다'), `stderr: ${er.err}`);
+  assert.ok(er.err.includes('--extract-spec cannot be used together with --spec/--dir'), `stderr: ${er.err}`);
 });
 
 test('배타: --extract-spec + --dir 동시 사용 거부', () => {
   const er = run(['--extract-spec', 'x.html', '--dir', 'y']);
   assert.notEqual(er.code, 0, `exit 0이 나오면 안 됨`);
-  assert.ok(er.err.includes('--extract-spec는 --spec/--dir와 동시에 사용할 수 없다'), `stderr: ${er.err}`);
+  assert.ok(er.err.includes('--extract-spec cannot be used together with --spec/--dir'), `stderr: ${er.err}`);
 });
 
 test('배타: --extract-spec + --validate 동시 사용 거부', () => {
   const er = run(['--extract-spec', 'x.html', '--validate']);
   assert.notEqual(er.code, 0, `exit 0이 나오면 안 됨`);
-  assert.ok(er.err.includes('--validate는 --extract-spec와 동시에 사용할 수 없다'), `stderr: ${er.err}`);
+  assert.ok(er.err.includes('--validate cannot be used together with --extract-spec'), `stderr: ${er.err}`);
 });
 
 // ── HtmlEmbed 정적 렌더 ───────────────────────────────────────────────────
@@ -702,5 +702,5 @@ test('순수 정적 spec: warnings=0', () => {
   assert.equal(r.code, 0, `stderr: ${r.err}`);
   const j = outJson(r);
   assert.equal(j.warnings, 0, `warnings가 0이 아님: ${r.err}`);
-  assert.ok(r.err.includes('판정: mode=static warnings=0'), `stderr: ${r.err}`);
+  assert.ok(r.err.includes('verdict: mode=static warnings=0'), `stderr: ${r.err}`);
 });

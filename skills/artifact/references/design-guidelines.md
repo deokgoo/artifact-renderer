@@ -1,58 +1,60 @@
-# 디자인 가이드라인
+# Design guidelines
 
-아티팩트 HTML의 기본 디자인 기준. 사용자가 스타일을 지정하면 그 지시가 우선이다. 기본값은 **중립 모던(neutral modern)** — 블로그 톤을 따로 지정하지 않았을 때 사용한다.
+> Korean version: [design-guidelines.ko.md](design-guidelines.ko.md) — agents auto-load only `SKILL.md`; this reference is read on demand, and the Korean file is reference-only.
 
-## 디자인 토큰
+Baseline design standards for artifact HTML. If the user specifies a style, that instruction wins. The default is **neutral modern** — used when no blog tone is specified separately.
 
-### 색상 (라이트 기본)
+## Design tokens
 
-| 역할 | 값 |
+### Colors (light by default)
+
+| Role | Value |
 |---|---|
-| 배경 | `#ffffff` / 서피스 `#f8f9fa` |
-| 텍스트 | `#1a1a1a` / 보조 `#6b7280` |
-| 테두리 | `#e5e7eb` |
-| 액센트 | `#2563eb` (파랑) — 링크, 주요 버튼, 강조 |
-| 성공/경고/위험 | `#16a34a` / `#d97706` / `#dc2626` |
+| Background | `#ffffff` / surface `#f8f9fa` |
+| Text | `#1a1a1a` / secondary `#6b7280` |
+| Border | `#e5e7eb` |
+| Accent | `#2563eb` (blue) — links, primary buttons, emphasis |
+| Success/warning/danger | `#16a34a` / `#d97706` / `#dc2626` |
 
-- 다크 모드: `prefers-color-scheme: dark`media query로 대응. 배경 `#0f1115`, 서피스 `#1a1d24`, 텍스트 `#e5e7eb`, 액센트는 명도만 조정(`#3b82f6`).
-- 순백/순흑 배경 대신 위 토큰을 사용해 눈의 피로를 줄인다.
+- Dark mode: handle with a `prefers-color-scheme: dark` media query. Background `#0f1115`, surface `#1a1d24`, text `#e5e7eb`, accent adjusted for lightness only (`#3b82f6`).
+- Use the tokens above instead of pure white/black backgrounds to reduce eye strain.
 
-### 타이포그래피
+### Typography
 
-- 폰트: 시스템 폰트 스택 우선 — `-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans KR", sans-serif`. 웹폰트는 정~~~~히 필요할 때만 (페이지 무게 증가).
-- 위계: 본문 `15-16px`, 보조 `13-14px`, 제목 `h1 24-28px / h2 18-20px / h3 16px`.
-- 줄간격 본문 `1.6`, 자간 제목 `-0.01em` 정도.
+- Font: system font stack first — `-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans KR", sans-serif`. Webfonts only when really needed (page weight).
+- Hierarchy: body `15-16px`, secondary `13-14px`, headings `h1 24-28px / h2 18-20px / h3 16px`.
+- Line height: body `1.6`; letter spacing: headings around `-0.01em`.
 
-### 간격 및 레이아웃
+### Spacing and layout
 
-- 4px 배수 간격 체계 (4/8/12/16/24/32). 컴포넌트 내부 패딩 기본 16px.
-- 콘텐츠 최대 너비 `640-720px` 중앙 정렬 (도구형 위젯은 `480px` 내외).
-- 모서리 반경: 카드 `12px`, 버튼/인풋 `8px`.
-- 그림자: 카드 `0 1px 3px rgba(0,0,0,0.08)` 정도만. 과한 글래스모피즘 금지.
+- 4px-multiple spacing scale (4/8/12/16/24/32). Default component inner padding 16px.
+- Content max width `640-720px`, centered (tool-style widgets around `480px`).
+- Corner radius: cards `12px`, buttons/inputs `8px`.
+- Shadow: cards `0 1px 3px rgba(0,0,0,0.08)` at most. No excessive glassmorphism.
 
-### 컴포넌트 기본값
+### Component defaults
 
-- 버튼: 주요 = 액센트 배경 + 흰 텍스트, 보조 = 테두리 + 투명 배경. 높이 36-40px.
-- 인풋: 테두리 `1px solid #e5e7eb`, 포커스 시 액센트 테두리.
-- 카드: 서피스 배경 + 12px 반경 + 옅은 그림자 + 16-24px 패딩.
+- Buttons: primary = accent background + white text, secondary = border + transparent background. Height 36-40px.
+- Inputs: border `1px solid #e5e7eb`, accent border on focus.
+- Cards: surface background + 12px radius + faint shadow + 16-24px padding.
 
-## 금지 사항
+## Prohibited
 
-- 인라인 스타일 남발 — 가능한 `<style>` 블록에 클래스로 정리
-- 페이지마다 다른 임의 색상/폰트 조합 (위 토큰을 따른다)
-- 자동 재생 사운드, 무분별한 애니메이션 (entrance 트랜지션 150-200ms 정도만)
-- 3MB급 무거운 라이브러리 (Babel standalone 등) — 정~~~~히 필요할 때만
+- Inline-style sprawl — organize into classes in a `<style>` block where possible
+- Arbitrary per-page color/font combinations (follow the tokens above)
+- Autoplaying sound, indiscriminate animation (entrance transitions of 150-200ms at most)
+- 3MB-class heavy libraries (Babel standalone, etc.) — only when really needed
 
-## 발행 전 체크리스트
+## Pre-publish checklist
 
-발행 전에 아래를 모두 확인한다:
+Check all of the following before publishing:
 
-- [ ] `<meta name="viewport" content="width=device-width, initial-scale=1">` 존재
-- [ ] 모바일 폭(375px)에서 레이아웃 깨짐 없음
-- [ ] 색상/타이포가 위 토큰 기준을 따르는가
-- [ ] 빈 상태 (데이터 없음) 처리됨
-- [ ] 로딩/에러 상태 처리됨 (비동기 작업이 있다면)
-- [ ] 다크 모드에서 가독성 문제없음 (`prefers-color-scheme`)
-- [ ] 외부 CDN 의존성이 최소인가, 허용 호스트인가
-- [ ] 콘솔 에러 없음 (미리보기에서 확인)
-- [ ] UI 텍스트 언어가 사용자 요청과 일치
+- [ ] `<meta name="viewport" content="width=device-width, initial-scale=1">` present
+- [ ] No layout breakage at mobile width (375px)
+- [ ] Colors/typography follow the tokens above
+- [ ] Empty state (no data) handled
+- [ ] Loading/error states handled (if there is async work)
+- [ ] No readability problems in dark mode (`prefers-color-scheme`)
+- [ ] External CDN dependencies minimal, and from allowed hosts
+- [ ] No console errors (checked in preview)
+- [ ] UI text language matches the user's request

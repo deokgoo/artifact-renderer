@@ -295,7 +295,7 @@ function renderDoughnutPlot(props: ChartProps, warnings: string[], height: numbe
   const data = props.series.length > 0 ? props.series[0].data : [];
   const values = data.map((v) => (Number.isFinite(v) && v > 0 ? v : 0));
   if (data.some((v) => Number.isFinite(v) && v < 0)) {
-    warnings.push('Chart: doughnut에 음수 값이 있어 0으로 처리했습니다.');
+    warnings.push('Chart: doughnut has negative values; treated as 0.');
   }
   const total = values.reduce((a, b) => a + b, 0);
   const cx = VB_W / 2;
@@ -344,17 +344,17 @@ export function renderChartSvg(props: ChartProps): ChartRenderResult {
     if (props.type === 'bar' && props.series.length === 1) {
       colorByValue = true;
     } else {
-      warnings.push('Chart: colorByValue는 bar 단일 시리즈 전용입니다 — 팔레트 색상으로 대체했습니다.');
+      warnings.push('Chart: colorByValue only applies to single-series bar charts — fell back to palette colors.');
     }
   }
   // horizontal은 bar 전용 — chart.js indexAxis 분기와 동일하게 무시
   if (props.horizontal && props.type !== 'bar') {
-    warnings.push('Chart: horizontal은 bar 전용입니다 — 무시했습니다.');
+    warnings.push('Chart: horizontal only applies to bar charts — ignored.');
   }
 
   const colors = props.series.map((s, i) => s.color ?? LINE_PALETTE[i % LINE_PALETTE.length]);
   const suffix = props.ySuffix ?? '';
-  const ariaLabel = escapeXml(props.caption ?? '차트');
+  const ariaLabel = escapeXml(props.caption ?? 'Chart');
   let plot = '';
 
   if (props.type === 'doughnut') {

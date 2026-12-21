@@ -79,7 +79,7 @@ after(() => {
 expectFail(
   '미지 컴포넌트 type 거부',
   { root: 'a', elements: { a: el('Widget', {}) } },
-  '알 수 없는 컴포넌트 type'
+  'unknown component type'
 );
 
 expectFail(
@@ -91,7 +91,7 @@ expectFail(
       b: el('Stack', {}, ['a']),
     },
   },
-  '순환 참조'
+  'circular reference'
 );
 
 expectFail(
@@ -103,7 +103,7 @@ expectFail(
       orphan: el('Badge', { label: 'x' }),
     },
   },
-  '고아 요소'
+  'orphan element'
 );
 
 expectFail(
@@ -115,7 +115,7 @@ expectFail(
       b: el('Text', { content: 'yo' }),
     },
   },
-  '리프 컴포넌트'
+  'leaf component'
 );
 
 test('리프 children 오류는 요소당 한 번만 보고된다', () => {
@@ -134,7 +134,7 @@ test('리프 children 오류는 요소당 한 번만 보고된다', () => {
     '--validate',
   ]);
   assert.notEqual(r.code, 0);
-  const hits = r.err.split('리프 컴포넌트').length - 1;
+  const hits = r.err.split('leaf component').length - 1;
   assert.equal(hits, 1, `리프 오류가 ${hits}회 보고됨:\n${r.err}`);
 });
 
@@ -144,7 +144,7 @@ expectFail(
     root: '0',
     elements: [el('Text', { content: 'hi' })],
   },
-  'elements는 요소 id 키의 평범한 객체'
+  'elements must be a plain object'
 );
 
 expectFail(
@@ -153,7 +153,7 @@ expectFail(
     root: 'a',
     elements: { a: null },
   },
-  '요소는 객체여야 한다'
+  'element must be an object'
 );
 
 test('null element 거부 시 스택 트레이스 누출 없음', () => {
@@ -175,7 +175,7 @@ expectFail(
       t: el('Text', { content: 'hi' }),
     },
   },
-  'slots는 렌더링되지 않습니다'
+  'slots are not rendered'
 );
 
 expectFail(
@@ -200,7 +200,7 @@ expectFail(
 expectFail(
   'spec 최상위 알 수 없는 필드 거부',
   { root: 'a', elements: { a: el('Text', { content: 'hi' }) }, meta: { x: 1 } },
-  '알 수 없는 필드'
+  'unknown field'
 );
 
 expectFail(
@@ -212,13 +212,13 @@ expectFail(
 expectFail(
   'state가 문자열이면 거부',
   { root: 'a', elements: { a: el('Text', { content: 'hi' }) }, state: 'oops' },
-  'state는 객체'
+  'state must be an object'
 );
 
 expectFail(
   'state가 배열이면 거부',
   { root: 'a', elements: { a: el('Text', { content: 'hi' }) }, state: [] },
-  'state는 객체'
+  'state must be an object'
 );
 
 // ── 검증 실패: props 스키마 ──────────────────────────────────────────────
@@ -357,7 +357,7 @@ expectFail(
       t: el('Text', { content: 'hi' }),
     },
   },
-  'children을 사용하세요'
+  'use children'
 );
 
 expectFail(
@@ -369,7 +369,7 @@ expectFail(
       x: el('Text', { content: 'yo' }),
     },
   },
-  'slots는 렌더링되지 않습니다'
+  'slots are not rendered'
 );
 
 test('미지 type + slots는 type 오류와 slots 거부를 모두 보고한다', () => {
@@ -382,8 +382,8 @@ test('미지 type + slots는 type 오류와 slots 거부를 모두 보고한다'
     '--validate',
   ]);
   assert.notEqual(r.code, 0);
-  assert.ok(r.err.includes('알 수 없는 컴포넌트 type'), r.err);
-  assert.ok(r.err.includes('slots는 렌더링되지 않습니다'), r.err);
+  assert.ok(r.err.includes('unknown component type'), r.err);
+  assert.ok(r.err.includes('slots are not rendered'), r.err);
 });
 
 test('slots 거부는 --bundle 모드에서도 동일 (검증은 모드 선택 이전)', () => {
@@ -396,14 +396,14 @@ test('slots 거부는 --bundle 모드에서도 동일 (검증은 모드 선택 �
   });
   const r = run(['--spec', specFile, '--bundle', '--out', path.join(tmp, `bundle-${++specCounter}.html`)]);
   assert.notEqual(r.code, 0, `exit 0이 나오면 안 됨\nstderr: ${r.err}`);
-  assert.ok(r.err.includes('slots는 렌더링되지 않습니다'), r.err);
+  assert.ok(r.err.includes('slots are not rendered'), r.err);
 });
 
 // ── 검증 실패: children 비문자열 항목 ─────────────────────────────────────
 expectFail(
   'children에 비문자열 항목 거부 (숫자)',
   { root: 'a', elements: { a: el('Stack', { direction: 'vertical' }, [123]) } },
-  'children: 요소 id는 문자열이어야 한다'
+  'children: element ids must be strings'
 );
 
 test('children 숫자는 String() 변환으로 실제 요소를 우회하지 못한다', () => {
@@ -420,7 +420,7 @@ test('children 숫자는 String() 변환으로 실제 요소를 우회하지 못
     '--validate',
   ]);
   assert.notEqual(r.code, 0, '숫자 children이 통과됨');
-  assert.ok(r.err.includes('문자열이어야 한다'), r.err);
+  assert.ok(r.err.includes('element ids must be strings'), r.err);
 });
 
 // ── 검증 실패: safeHref 역슬래시 전면 거부 ────────────────────────────────
@@ -443,7 +443,7 @@ test('$bindState 힌트는 바인딩 가능 필드 union 실패에만 붙고 필
     '--validate',
   ]);
   assert.notEqual(r1.code, 0);
-  assert.ok(r1.err.includes('문자열/수치 리터럴'), r1.err);
+  assert.ok(r1.err.includes('string/number literal'), r1.err);
   assert.ok(r1.err.includes('$bindState'), r1.err);
 
   // Checkbox.checked: boolean|bindExpr → "boolean"
@@ -453,7 +453,7 @@ test('$bindState 힌트는 바인딩 가능 필드 union 실패에만 붙고 필
     '--validate',
   ]);
   assert.notEqual(r2.code, 0);
-  assert.ok(r2.err.includes('boolean 리터럴'), r2.err);
+  assert.ok(r2.err.includes('boolean literal'), r2.err);
 
   // Select.value: string|bindExpr → "문자열"만 (number 힌트 금지)
   const r3 = run([
@@ -462,8 +462,8 @@ test('$bindState 힌트는 바인딩 가능 필드 union 실패에만 붙고 필
     '--validate',
   ]);
   assert.notEqual(r3.code, 0);
-  assert.ok(r3.err.includes('문자열 리터럴'), r3.err);
-  assert.ok(!r3.err.includes('문자열/수치'), `Select에 number 힌트 누출:\n${r3.err}`);
+  assert.ok(r3.err.includes('string literal'), r3.err);
+  assert.ok(!r3.err.includes('string/number'), `Select에 number 힌트 누출:\n${r3.err}`);
 });
 
 test('바인딩 가능하지 않은 union 실패에는 $bindState 힌트 없음 (Select options 항목)', () => {
@@ -494,9 +494,9 @@ test('비정합 요소는 참조 실패/고아로 중복 보고되지 않는다'
     '--validate',
   ]);
   assert.notEqual(r.code, 0);
-  assert.ok(r.err.includes('요소는 객체여야 한다'), r.err);
-  assert.ok(!r.err.includes('참조 실패'), `중복 보고:\n${r.err}`);
-  assert.ok(!r.err.includes('고아 요소'), `중복 보고:\n${r.err}`);
+  assert.ok(r.err.includes('element must be an object'), r.err);
+  assert.ok(!r.err.includes('reference failed'), `중복 보고:\n${r.err}`);
+  assert.ok(!r.err.includes('orphan element'), `중복 보고:\n${r.err}`);
 });
 
 // ── 검증 실패: 깊은 중첩 ────────────────────────────────────────────────
@@ -507,7 +507,7 @@ test('깊은 중첩(600단계)은 깊이 초과로 거부 — 스택 오버플�
   }
   const r = run(['--spec', writeSpec({ root: 'n0', elements }), '--validate']);
   assert.notEqual(r.code, 0);
-  assert.ok(r.err.includes('깊이'), `stderr에 "깊이"가 없음:\n${r.err}`);
+  assert.ok(r.err.includes('depth'), `stderr에 "깊이"가 없음:\n${r.err}`);
   assert.ok(!r.err.includes('Maximum call stack'), '스택 오버플로가 새면 안 됨');
 });
 
@@ -612,14 +612,14 @@ test('--spec=값 형태 동작', () => {
 test('값 플래그에 값 누락 시 거부', () => {
   const r = run(['--out']);
   assert.notEqual(r.code, 0);
-  assert.ok(r.err.includes('값이 필요'));
+  assert.ok(r.err.includes('requires a value'));
 });
 
 test('--spec + --dir 동시 사용 거부', () => {
   const file = writeSpec(validSpec);
   const r = run(['--spec', file, '--dir', tmp]);
   assert.notEqual(r.code, 0);
-  assert.ok(r.err.includes('동시'));
+  assert.ok(r.err.includes('cannot be used together'));
 });
 
 test('결합 짧은 플래그 -hV 파싱', () => {
@@ -631,14 +631,14 @@ test('결합 짧은 플래그 -hV 파싱', () => {
 test('위치 인자 거부', () => {
   const r = run(['positional']);
   assert.notEqual(r.code, 0);
-  assert.ok(r.err.includes('위치 인자'));
+  assert.ok(r.err.includes('positional arguments are not supported'));
 });
 
 test('값 플래그 중복 지정 거부 (--spec a --spec b)', () => {
   const file = writeSpec(validSpec);
   const r = run(['--spec', file, '--spec', file, '--validate']);
   assert.notEqual(r.code, 0);
-  assert.ok(r.err.includes('두 번'), r.err);
+  assert.ok(r.err.includes('specified twice'), r.err);
 });
 
 test('불리언 플래그 중복은 허용 (--validate --validate)', () => {
@@ -652,7 +652,7 @@ test('--out이 입력 spec과 동일 경로면 거부', () => {
   const file = writeSpec(validSpec);
   const r = run(['--spec', file, '--out', file, '--validate']);
   assert.notEqual(r.code, 0);
-  assert.ok(r.err.includes('같은 경로'), r.err);
+  assert.ok(r.err.includes('same path'), r.err);
 });
 
 test('하드링크로 같은 파일이면 거부 (dev+ino 검사)', () => {
@@ -661,7 +661,7 @@ test('하드링크로 같은 파일이면 거부 (dev+ino 검사)', () => {
   fs.linkSync(file, link);
   const r = run(['--spec', file, '--out', link, '--validate']);
   assert.notEqual(r.code, 0);
-  assert.ok(r.err.includes('같은 경로'), r.err);
+  assert.ok(r.err.includes('same path'), r.err);
 });
 
 test('--out이 기존 디렉터리면 거부 — 스택 트레이스 없음', () => {
@@ -670,7 +670,7 @@ test('--out이 기존 디렉터리면 거부 — 스택 트레이스 없음', ()
   fs.mkdirSync(dir, { recursive: true });
   const r = run(['--spec', file, '--out', dir]);
   assert.notEqual(r.code, 0);
-  assert.ok(r.err.includes('디렉터리'), r.err);
+  assert.ok(r.err.includes('is a directory'), r.err);
   assert.ok(!r.err.includes('node:internal'), `스택 트레이스 누출:\n${r.err}`);
 });
 
@@ -680,7 +680,7 @@ test('--out 상위 경로가 파일이면 거부 — 스택 트레이스 없음'
   fs.writeFileSync(blocker, 'not a dir');
   const r = run(['--spec', file, '--out', path.join(blocker, 'out.html')]);
   assert.notEqual(r.code, 0);
-  assert.ok(r.err.includes('출력 디렉터리'), r.err);
+  assert.ok(r.err.includes('output directory'), r.err);
   assert.ok(!r.err.includes('node:internal'), `스택 트레이스 누출:\n${r.err}`);
 });
 
@@ -704,8 +704,61 @@ test('title에 특수문자가 html 이스케이프된다', () => {
   assert.ok(fs.existsSync(outFile), '출력 파일이 생성되지 않음');
   const html = fs.readFileSync(outFile, 'utf8');
   assert.ok(html.includes('&lt;b&gt;&amp;&quot;x&quot;'), 'title 이스케이프 실패');
-  assert.ok(!html.includes('<title>아티팩트 — a<b>'), 'raw 특수문자 누출');
+  assert.ok(!html.includes('<title>Artifact — a<b>'), 'raw 특수문자 누출');
 });
+
+// ── spec lang/title (문서 메타데이터) ─────────────────────────────────────
+test('lang/title 생략 시 기본값 lang="en" + "Artifact — {name}" 제목', () => {
+  const outFile = path.join(tmp, `lang-default-${++specCounter}.html`);
+  const r = run(['--spec', writeSpec(validSpec), '--out', outFile]);
+  assert.equal(r.code, 0, r.err);
+  const html = fs.readFileSync(outFile, 'utf8');
+  assert.ok(html.includes('<html lang="en">'), '기본 lang="en"이 아님');
+  assert.match(html, /<title>Artifact — case-\d+<\/title>/, '기본 영어 제목이 아님');
+});
+
+test('spec lang/title 존중 (정적 + bundle 양쪽)', () => {
+  const spec = { ...validSpec, lang: 'ko', title: '내 문서' };
+  for (const extra of [[], ['--bundle']]) {
+    const outFile = path.join(tmp, `lang-title-${++specCounter}.html`);
+    const r = run(['--spec', writeSpec(spec), '--out', outFile, ...extra]);
+    assert.equal(r.code, 0, r.err);
+    const html = fs.readFileSync(outFile, 'utf8');
+    assert.ok(html.includes('<html lang="ko">'), `lang 미반영 (${extra}): ${html.slice(0, 200)}`);
+    assert.ok(html.includes('<title>내 문서</title>'), `title 미반영 (${extra})`);
+  }
+});
+
+test('spec title 특수문자 html 이스케이프', () => {
+  const spec = { ...validSpec, title: '<b>&"x"</b>' };
+  const outFile = path.join(tmp, `title-escape-${++specCounter}.html`);
+  const r = run(['--spec', writeSpec(spec), '--out', outFile]);
+  assert.equal(r.code, 0, r.err);
+  const html = fs.readFileSync(outFile, 'utf8');
+  assert.ok(
+    html.includes('<title>&lt;b&gt;&amp;&quot;x&quot;&lt;/b&gt;</title>'),
+    'spec title 이스케이프 실패'
+  );
+  assert.ok(!html.includes('<title><b>'), 'raw 특수문자 누출');
+});
+
+expectFail(
+  'lang 비문자열 거부',
+  { root: 'a', elements: { a: el('Text', { content: 'hi' }) }, lang: 42 },
+  'lang must be a BCP 47 language tag string'
+);
+
+expectFail(
+  'lang 속성 인젝션 거부',
+  { root: 'a', elements: { a: el('Text', { content: 'hi' }) }, lang: 'en"><script>alert(1)</script>' },
+  'lang must be a BCP 47 language tag string'
+);
+
+expectFail(
+  'title 비문자열 거부',
+  { root: 'a', elements: { a: el('Text', { content: 'hi' }) }, title: { x: 1 } },
+  'title must be a string'
+);
 
 // ── 기본 동작 ────────────────────────────────────────────────────────────
 test('--version 출력', () => {
@@ -718,6 +771,8 @@ test('--help 출력', () => {
   const r = run(['--help']);
   assert.equal(r.code, 0);
   assert.ok(r.out.includes('artifact-build'));
+  assert.ok(r.out.includes('Usage:'), '영어 help가 아님');
+  assert.ok(!/[가-힣]/.test(r.out), `help에 한국어 잔존:\n${r.out}`);
 });
 
 test('빌드 출력 html에 spec 인라인 (artifact-renderer-spec 형식)', (t) => {
