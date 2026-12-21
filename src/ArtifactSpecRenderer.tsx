@@ -42,15 +42,15 @@ function loadMermaid(): Promise<MermaidGlobal> {
   return new Promise((resolve, reject) => {
     const existing = document.querySelector<HTMLScriptElement>(`script[src="${MERMAID_CDN}"]`);
     const script = existing ?? document.createElement('script');
-    const done = () => (w.mermaid ? resolve(w.mermaid) : reject(new Error('mermaid 로드 실패')));
+    const done = () => (w.mermaid ? resolve(w.mermaid) : reject(new Error('failed to load mermaid')));
     if (existing) {
       script.addEventListener('load', done);
-      script.addEventListener('error', () => reject(new Error('mermaid CDN 로드 실패')));
+      script.addEventListener('error', () => reject(new Error('failed to load mermaid from CDN')));
       return;
     }
     script.src = MERMAID_CDN;
     script.addEventListener('load', done);
-    script.addEventListener('error', () => reject(new Error('mermaid CDN 로드 실패')));
+    script.addEventListener('error', () => reject(new Error('failed to load mermaid from CDN')));
     document.head.appendChild(script);
   });
 }
@@ -90,7 +90,7 @@ function MermaidDiagram({ chart, caption }: { chart: string; caption?: string })
       <div
         ref={ref}
         className={`w-full overflow-x-auto rounded-xl border ${C.border} p-3 ${C.surface}`}
-        aria-label={caption ?? '다이어그램'}
+        aria-label={caption ?? 'Diagram'}
       />
       {error && (
         <pre className={`mt-2 whitespace-pre-wrap rounded-lg bg-[#fef2f2] p-3 text-xs text-[#dc2626] dark:bg-[#3b1e1e]`}>
@@ -215,7 +215,7 @@ function ChartView({
   return (
     <figure className="w-full">
       <div className="relative w-full" style={{ height: height ?? 280 }}>
-        <canvas ref={canvasRef} aria-label={caption ?? '차트'} />
+        <canvas ref={canvasRef} aria-label={caption ?? 'Chart'} />
       </div>
       {error && (
         <pre className={`mt-2 whitespace-pre-wrap rounded-lg bg-[#fef2f2] p-3 text-xs text-[#dc2626] dark:bg-[#3b1e1e]`}>
@@ -298,7 +298,7 @@ function HtmlEmbedView({
           dangerouslySetInnerHTML={{ __html: html }}
         />
         <figcaption className={`mt-1.5 text-xs ${C.muted}`}>
-          {caption ?? '임베드된 html'} — file:// 프리뷰: 스크립트 미실행, http(s) 서빙 시 sandbox iframe으로 렌더링
+          {caption ?? 'Embedded HTML'} — file:// preview: scripts do not run; rendered in a sandbox iframe when served over http(s)
         </figcaption>
       </figure>
     );
@@ -308,7 +308,7 @@ function HtmlEmbedView({
     <figure className="w-full">
       <iframe
         ref={iframeRef}
-        title={title ?? caption ?? '임베드된 html'}
+        title={title ?? caption ?? 'Embedded HTML'}
         srcDoc={srcdoc}
         sandbox="allow-scripts"
         style={{ height: height ?? autoHeight ?? 400 }}
@@ -335,7 +335,7 @@ class ComponentBoundary extends Component<
     if (this.state.error) {
       return (
         <div className="w-full rounded-lg border border-[#fecaca] bg-[#fef2f2] p-3 text-sm text-[#dc2626] dark:border-[#3b1e1e] dark:bg-[#2d1717] dark:text-[#f87171]">
-          <div className="font-semibold">컴포넌트 "{this.props.name}" 렌더링 실패</div>
+          <div className="font-semibold">Component "{this.props.name}" failed to render</div>
           <div className="mt-1 font-mono text-xs opacity-80">{this.state.error.message}</div>
         </div>
       );

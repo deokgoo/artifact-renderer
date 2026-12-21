@@ -8,46 +8,53 @@ import { artifactCatalog, bindableFields } from './artifactCatalog';
 import { StaticRenderer, type StaticSpec } from './staticRenderer';
 
 /**
- * artifact-build — spec 아티팩트를 단일 정적 html로 빌드한다.
+ * artifact-build — build a spec artifact into a single static html file.
  *
- * 렌더링 모드 (기본: 정적):
- *   - 정적 모드 (기본): React 번들 없이 spec을 문자열 템플릿으로 html 렌더.
- *     출력에 React 런타임이 없어 수십 KB 규모다. Chart는 빌드 타임 SVG,
- *     Mermaid는 CDN 부트스트랩 + 오프라인 폴백(<pre> 원문)이다.
- *     정적 렌더가 불가능한 요소($bindState 바인딩 폼 입력 등)는 빌드 실패
- *     + --bundle 안내 (조용한 폴백 없음).
- *   - 인터랙티브 모드 (--bundle): 사전 번들된 dist/renderer-bundle.js를
- *     인라인한다. 실시간 상태/이벤트(폼 입력, Button emit, watch)가 필요한
- *     아티팩트에 사용한다. 출력은 ~1MB 규모.
+ * Rendering modes (default: static):
+ *   - Static mode (default): renders the spec to html with string templates,
+ *     no React bundle. The output has no React runtime and is tens of KB.
+ *     Chart is build-time SVG; Mermaid is a CDN bootstrap with an offline
+ *     fallback (the raw source in a <pre>).
+ *     Elements that cannot be rendered statically (e.g. $bindState-bound form
+ *     inputs) fail the build with --bundle guidance (no silent fallback).
+ *   - Interactive mode (--bundle): inlines the pre-bundled
+ *     dist/renderer-bundle.js. Use it for artifacts that need live
+ *     state/events (form input, Button emit, watch). Output is ~1MB.
  *
- * 렌더러 번들은 패키지 빌드 시 사전 생성되므로 실행 시점에 cwd에서
- * react/@json-render를 해석할 필요가 없다. 즉, 패키지 전역 설치만 있으면
- * 어느 디렉터리에서든 동작한다 (무의존 기준선).
+ * The renderer bundle is pre-generated when the package is built, so at run
+ * time there is no need to resolve react/@json-render from the cwd. A global
+ * package install is enough to run from any directory (zero-dependency baseline).
  *
- * 사용법:
- *   artifact-build --spec <spec.json> [--out <html파일>] [--validate] [--bundle] [--verbose]
- *   artifact-build --dir ~/artifacts/{slug}   # spec.json 읽기
- *   artifact-build --extract-spec <html파일> [--out <spec.json>]   # html에서 spec 추출
+ * Usage:
+ *   artifact-build --spec <spec.json> [--out <html-file>] [--validate] [--bundle] [--verbose]
+ *   artifact-build --dir ~/artifacts/{slug}   # reads spec.json
+ *   artifact-build --extract-spec <html-file> [--out <spec.json>]   # extract spec from html
  *
- * 옵션:
- *   --validate  빌드 없이 spec 검증만 수행한다 (CI/lint용). 종료 코드로 결과 반환.
- *   --bundle    인터랙티브 모드 — React 번들을 인라인한다 (기본: 정적 모드).
- *   --extract-spec <html파일>
- *               빌드 출력 html에 임베드된 spec을 추출한다. 추출한 spec은 전체
- *               재검증을 통과해야 하며, --out이 없으면 stdout으로 출력한다.
- *   --verbose   단계별 소요 시간을 출력한다.
+ * Options:
+ *   --validate  Validate the spec only, without building (for CI/lint). Result via exit code.
+ *   --bundle    Interactive mode — inline the React bundle (default: static mode).
+ *   --extract-spec <html-file>
+ *               Extract the spec embedded in built html. The extracted spec must
+ *               pass full re-validation; without --out it is printed to stdout.
+ *   --verbose   Print per-step timings.
  *
- * 검증 범위 (빌드 성공 = 구조적 오류 없음):
- *   - JSON 문법
- *   - 구조 검증: root/children 참조, 미지 컴포넌트 type, 순환/고아 요소
- *     (root 기준 DFS 도달 가능성), 리프 컴포넌트 children 금지 규칙
- *   - 스키마 검증: 컴포넌트별 props 타입 (zod 카탈로그, .strict()로 오타 키 거부)
- *   병목: mermaid 문법, HtmlEmbed 내용 등 시맨틱 오류는 검출하지 못한다.
- *   이 영역은 브라우저 확인이 필요하다.
+ * Spec top level: root, elements, and optional state, lang, title.
+ *   lang (string) sets <html lang="..."> (default "en"); title (string) sets
+ *   the document <title> (default "Artifact — {name}").
  *
- * 출력 기본값: ~/artifacts/_preview/{이름}.html
- *   이름은 spec 파일의 basename이다. 단, basename이 'spec'이면 (여러 프로젝트에서
- *   공통인 이름) 부모 디렉터리 이름으로 대체한다 — 기본 출력명 충돌 방지.
+ * Validation scope (build success = no structural errors):
+ *   - JSON syntax
+ *   - Structure: root/children references, unknown component types,
+ *     cycles/orphan elements (reachability via DFS from root),
+ *     leaf components must not have children
+ *   - Schema: per-component props types (zod catalog, .strict() rejects typo keys)
+ *   Blind spot: semantic errors such as Mermaid syntax or HtmlEmbed content
+ *   are not detected. That area needs a browser check.
+ *
+ * Default output: ~/artifacts/_preview/{name}.html
+ *   The name is the spec file basename. If the basename is 'spec' (a common
+ *   name across projects), the parent directory name is used instead to avoid
+ *   default output name collisions.
  */
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -64,8 +71,8 @@ function readRendererVersion(): string {
 }
 
 function fail(message: string, hint?: string): never {
-  console.error(`오류: ${message}`);
-  if (hint) console.error(`힌트: ${hint}`);
+  console.error(`Error: ${message}`);
+  if (hint) console.error(`Hint: ${hint}`);
   process.exit(1);
 }
 
@@ -87,8 +94,8 @@ for (let i = 0; i < argv.length; i++) {
   const raw = argv[i];
   if (!raw.startsWith('-') || raw === '-') {
     fail(
-      `위치 인자는 지원하지 않는다: ${raw}`,
-      '플래그만 사용한다. 예: artifact-build --spec <spec.json>'
+      `positional arguments are not supported: ${raw}`,
+      'Use flags only. Example: artifact-build --spec <spec.json>'
     );
   }
 
@@ -107,12 +114,12 @@ for (let i = 0; i < argv.length; i++) {
   if (!raw.startsWith('--') && raw.length > 2) {
     const bare = raw.slice(1);
     if (BOOLEAN_FLAGS.has(bare) || VALUE_FLAGS.has(bare)) {
-      fail(`알 수 없는 플래그: ${raw}`, `--${bare}는 존재하는 플래그다. 대시를 다시 확인하세요.`);
+      fail(`unknown flag: ${raw}`, `--${bare} is a real flag. Check the dashes.`);
     }
     // 결합 짧은 플래그 (-hV 등): 문자별로 해석
     for (const ch of bare) {
       const long = SHORT_FLAGS[ch];
-      if (!long) fail(`알 수 없는 플래그: -${ch}`, '--help로 사용법을 확인하세요.');
+      if (!long) fail(`unknown flag: -${ch}`, 'Run --help for usage.');
       args[long] = true;
     }
     continue;
@@ -123,8 +130,8 @@ for (let i = 0; i < argv.length; i++) {
     const bare = raw.startsWith('--') ? raw.slice(2) : raw.slice(1);
     const known = BOOLEAN_FLAGS.has(bare) || VALUE_FLAGS.has(bare);
     fail(
-      `알 수 없는 플래그: ${raw}`,
-      known ? `--${bare}는 존재하는 플래그다. 대시를 다시 확인하세요.` : '--help로 사용법을 확인하세요.'
+      `unknown flag: ${raw}`,
+      known ? `--${bare} is a real flag. Check the dashes.` : 'Run --help for usage.'
     );
   }
 
@@ -132,44 +139,44 @@ for (let i = 0; i < argv.length; i++) {
     // 같은 값 플래그를 두 번 지정하면 실패 (마지막 것이 이기는 모호성 제거).
     // 불리언 플래그는 중복을 허용한다 — 멱등이며 의도가 명확하다.
     if (seenValueFlags.has(long)) {
-      fail(`--${long} 옵션을 두 번 지정했습니다.`, '같은 플래그는 한 번만 지정한다.');
+      fail(`--${long} was specified twice.`, 'Specify each flag only once.');
     }
     seenValueFlags.add(long);
     if (inline !== undefined) {
-      if (inline === '') fail(`--${long} 옵션에 값이 필요합니다.`, `예: --${long} <값>`);
+      if (inline === '') fail(`--${long} requires a value.`, `Example: --${long} <value>`);
       args[long] = inline;
     } else {
       const next = argv[i + 1];
       if (next === undefined || next.startsWith('-')) {
-        fail(`--${long} 옵션에 값이 필요합니다.`, `예: artifact-build --${long} <값>`);
+        fail(`--${long} requires a value.`, `Example: artifact-build --${long} <value>`);
       }
       args[long] = next;
       i++;
     }
   } else {
-    if (inline !== undefined) fail(`--${long}는 불리언 플래그라 값을 받을 수 없다.`);
+    if (inline !== undefined) fail(`--${long} is a boolean flag and takes no value.`);
     args[long] = true;
   }
 }
 
 if (args.spec && args.dir) {
   fail(
-    '--spec와 --dir 옵션은 동시에 사용할 수 없다.',
-    'spec 파일 경로(--spec) 또는 spec.json이 든 디렉터리(--dir) 중 하나만 지정한다.'
+    '--spec and --dir cannot be used together.',
+    'Specify either a spec file path (--spec) or a directory containing spec.json (--dir).'
   );
 }
 
 if (args['extract-spec'] && (args.spec || args.dir)) {
   fail(
-    '--extract-spec는 --spec/--dir와 동시에 사용할 수 없다.',
-    'html에서 spec을 추출할 때는 --extract-spec <html파일>만 지정한다.'
+    '--extract-spec cannot be used together with --spec/--dir.',
+    'To extract a spec from html, specify only --extract-spec <html-file>.'
   );
 }
 
 if (args['extract-spec'] && args.validate) {
   fail(
-    '--validate는 --extract-spec와 동시에 사용할 수 없다.',
-    '--extract-spec는 추출 후 전체 재검증을 수행한다. --validate는 빌드 검증 전용이다.'
+    '--validate cannot be used together with --extract-spec.',
+    '--extract-spec fully re-validates after extraction. --validate is for build validation only.'
   );
 }
 
@@ -188,35 +195,43 @@ if (args.version || args.V) {
 
 // ── 도움말: --help / -h면 사용법 출력 후 종료 ────────────────────────────
 if (args.help || args.h) {
-  console.log(`artifact-build — spec 아티팩트를 정적 html로 빌드한다.
+  console.log(`artifact-build — build a spec artifact into static html.
 
-사용법:
-  artifact-build --spec <spec.json> [--out <html파일>] [--validate] [--bundle] [--verbose]
-  artifact-build --dir ~/artifacts/{slug}   # spec.json 읽기
-  artifact-build --extract-spec <html파일> [--out <spec.json>]   # html에서 spec 추출
+Usage:
+  artifact-build --spec <spec.json> [--out <html-file>] [--validate] [--bundle] [--verbose]
+  artifact-build --dir ~/artifacts/{slug}   # reads spec.json
+  artifact-build --extract-spec <html-file> [--out <spec.json>]   # extract spec from html
 
-옵션:
-  --spec <파일>    검증/빌드할 spec.json 경로
-  --dir <디렉터리> spec.json이 들어 있는 디렉터리
-  --out <파일>     출력 html 경로 (기본: ~/artifacts/_preview/{이름}.html)
-  --validate       빌드 없이 spec 검증만 수행한다 (CI/lint용). 종료 코드로 결과 반환.
-  --bundle         인터랙티브 모드 — React 번들을 인라인한다.
-                   기본은 정적 모드(React 번들 없음, 수십 KB). 폼 입력($bindState),
-                   Button 이벤트 등 실시간 상호작용이 필요한 아티팩트에만 사용한다.
-                   정적 렌더가 불가능한 요소를 만나면 정적 모드는 빌드 실패하고
-                   --bundle을 안내한다 (조용한 폴백 없음).
-  --extract-spec <html파일>
-                   빌드 출력 html에 임베드된 spec을 추출한다. 추출한 spec은
-                   전체 재검증을 통과해야 하며, --out이 없으면 stdout으로 출력한다.
-                   --spec/--dir/--validate와 동시에 사용할 수 없다.
-  --verbose        단계별 소요 시간을 출력한다.
-  --help, -h       이 도움말을 출력한다.
-  --version, -V    package.json 버전을 출력한다.
+Options:
+  --spec <file>      path to the spec.json to validate/build
+  --dir <directory>  directory containing spec.json
+  --out <file>       output html path (default: ~/artifacts/_preview/{name}.html)
+  --validate         validate the spec only, without building (for CI/lint).
+                     The result is reported via the exit code.
+  --bundle           interactive mode — inline the React bundle.
+                     The default is static mode (no React bundle, tens of KB).
+                     Use it only for artifacts that need live interaction such
+                     as form input ($bindState) or Button events.
+                     If static mode meets an element it cannot render, the
+                     build fails and points to --bundle (no silent fallback).
+  --extract-spec <html-file>
+                     extract the spec embedded in built html. The extracted
+                     spec must pass full re-validation; without --out it is
+                     printed to stdout.
+                     Cannot be combined with --spec/--dir/--validate.
+  --verbose          print per-step timings.
+  --help, -h         print this help.
+  --version, -V      print the package.json version.
 
-검증 범위 (빌드 성공 = 구조적 오류 없음):
-  JSON 문법, 구조 검증(root/children 참조, 미지 컴포넌트 type, 순환/고아 요소,
-  리프 컴포넌트 children 금지), 스키마 검증(컴포넌트별 props 타입, 오타 키 거부).
-  mermaid 문법, HtmlEmbed 내용 등 시맨틱 오류는 검출하지 못한다.`);
+Spec top level: root, elements, and optional state, lang, title.
+  lang (string) sets <html lang="..."> (default "en"); title (string) sets
+  the document <title> (default "Artifact — {name}").
+
+Validation scope (build success = no structural errors):
+  JSON syntax, structure validation (root/children references, unknown
+  component types, cycles/orphan elements, leaf components must not have
+  children), schema validation (per-component props types, typo keys rejected).
+  Semantic errors such as Mermaid syntax or HtmlEmbed content are not detected.`);
   process.exit(0);
 }
 
@@ -257,10 +272,10 @@ if (!extractMode) {
 }
 if (!specFile || !fs.existsSync(specFile)) {
   fail(
-    extractMode ? 'html 파일을 찾을 수 없습니다.' : 'spec 파일을 찾을 수 없습니다.',
+    extractMode ? 'html file not found.' : 'spec file not found.',
     extractMode
-      ? '사용법: artifact-build --extract-spec <html파일> [--out <spec.json>]'
-      : '사용법: artifact-build --spec <spec.json> [--out <html>] [--validate] [--bundle] [--verbose] | --dir <디렉터리>'
+      ? 'Usage: artifact-build --extract-spec <html-file> [--out <spec.json>]'
+      : 'Usage: artifact-build --spec <spec.json> [--out <html>] [--validate] [--bundle] [--verbose] | --dir <directory>'
   );
 }
 
@@ -283,8 +298,8 @@ function sameFile(a: string, b: string): boolean {
 }
 if (typeof args.out === 'string' && sameFile(path.resolve(expandHome(args.out)), specFile)) {
   fail(
-    '--out이 입력 spec 파일과 같은 경로입니다.',
-    '출력이 입력 spec.json을 덮어쓸 수 없다. 다른 출력 경로를 지정하세요.'
+    '--out resolves to the same path as the input spec file.',
+    'The output must not overwrite the input spec.json. Choose a different output path.'
   );
 }
 
@@ -300,8 +315,8 @@ if (extractMode) {
     htmlRaw = fs.readFileSync(specFile as string, 'utf8');
   } catch (e) {
     fail(
-      `${specFile} 읽기 실패: ${e instanceof Error ? e.message : String(e)}`,
-      '파일 권한과 경로를 확인하세요.'
+      `failed to read ${specFile}: ${e instanceof Error ? e.message : String(e)}`,
+      'Check the file permissions and path.'
     );
   }
   const tagMatch = htmlRaw.match(
@@ -309,8 +324,8 @@ if (extractMode) {
   );
   if (!tagMatch) {
     fail(
-      'html에서 artifact-renderer-spec 스크립트를 찾을 수 없습니다.',
-      'artifact-build로 빌드한 html만 추출할 수 있다. 파일 형식을 확인하세요.'
+      'could not find the artifact-renderer-spec script in the html.',
+      'Only html built by artifact-build can be extracted. Check the file format.'
     );
   }
   const tag = tagMatch[0];
@@ -318,8 +333,8 @@ if (extractMode) {
   const shaAttr = tag.match(/data-sha256="([^"]*)"/);
   if (!shaAttr) {
     fail(
-      'spec 스크립트에 data-sha256 속성이 없습니다.',
-      '무결성을 검증할 수 없다. artifact-build로 빌드한 html이 아니다.'
+      'the spec script has no data-sha256 attribute.',
+      'Integrity cannot be verified. This html was not built by artifact-build.'
     );
   }
   // \u003c 이스케이프 원복 후 sha256 검증. 원복은 JSON parse/stringify 왕복으로 한다:
@@ -331,15 +346,15 @@ if (extractMode) {
     unescaped = JSON.stringify(JSON.parse(tagMatch[1]));
   } catch {
     fail(
-      'spec 무결성 검증 실패 (sha256 불일치).',
-      'html에 임베드된 spec이 변조되었거나 손상되었을 수 있다. html을 다시 빌드하세요.'
+      'spec integrity check failed (sha256 mismatch).',
+      'The spec embedded in the html may have been tampered with or corrupted. Rebuild the html.'
     );
   }
   const actualSha = crypto.createHash('sha256').update(unescaped, 'utf8').digest('hex');
   if (actualSha !== shaAttr[1]) {
     fail(
-      'spec 무결성 검증 실패 (sha256 불일치).',
-      'html에 임베드된 spec이 변조되었거나 손상되었을 수 있다. html을 다시 빌드하세요.'
+      'spec integrity check failed (sha256 mismatch).',
+      'The spec embedded in the html may have been tampered with or corrupted. Rebuild the html.'
     );
   }
   // 버전 불일치 → 경고 후 계속 (추출 spec은 전체 재검증을 통과해야 한다).
@@ -347,7 +362,7 @@ if (extractMode) {
   const embeddedVersion = versionAttr ? versionAttr[1] : 'unknown';
   if (embeddedVersion !== currentVersion) {
     console.error(
-      `경고: spec 버전(${embeddedVersion})이 렌더러 버전(${currentVersion})과 다릅니다. 재검증을 계속합니다.`
+      `Warning: spec version (${embeddedVersion}) differs from renderer version (${currentVersion}). Continuing with re-validation.`
     );
   }
   extractedSpecRaw = unescaped;
@@ -359,8 +374,8 @@ const specRaw = step('read+parse', () => {
     return extractMode ? (extractedSpecRaw as string) : fs.readFileSync(specFile as string, 'utf8');
   } catch (e) {
     fail(
-      `${specFile} 읽기 실패: ${e instanceof Error ? e.message : String(e)}`,
-      '파일 권한과 경로를 확인하세요.'
+      `failed to read ${specFile}: ${e instanceof Error ? e.message : String(e)}`,
+      'Check the file permissions and path.'
     );
   }
 });
@@ -371,14 +386,14 @@ try {
 } catch (e) {
   if (e instanceof RangeError) {
     fail(
-      `${specFile} JSON이 너무 깊어서 파싱할 수 없습니다.`,
-      '중첩 구조를 평탄하게 만들어 주세요.'
+      `${specFile} JSON is nested too deeply to parse.`,
+      'Flatten the nested structure.'
     );
   }
   const msg = e instanceof Error ? e.message : String(e);
   fail(
-    `${specFile} JSON 파싱 실패: ${msg}`,
-    '쉼표 누락, 따옴표 불일치, 후행 쉼표를 확인하세요. JSON 문법 검사 도구로 먼저 검증하면 도움이 된다.'
+    `${specFile} JSON parse failed: ${msg}`,
+    'Check for missing commas, mismatched quotes, and trailing commas. Validating with a JSON syntax checker first may help.'
   );
 }
 
@@ -389,9 +404,11 @@ const normalized = step('normalize', () => {
     root?: string;
     elements?: Record<string, Record<string, unknown>>;
     state?: unknown;
+    lang?: unknown;
+    title?: unknown;
   };
   if (!s || typeof s !== 'object' || !s.elements || typeof s.elements !== 'object') {
-    fail('spec 형식이 올바르지 않습니다.', '최상위에 root(string)와 elements(객체)가 있어야 한다.');
+    fail('invalid spec shape.', 'The top level must have root (string) and elements (object).');
   }
   for (const [key, el] of Object.entries(s.elements)) {
     if (el && typeof el === 'object' && el.children === undefined) {
@@ -407,7 +424,10 @@ const specNormalizedRaw = JSON.stringify(normalized);
 // 따라서 깊이 제한 검사를 포함한 그래프 검사를 먼저 수행한다.
 const MAX_DEPTH = 500;
 // json-render UIElement 실스키마 필드 (core store-utils의 UIElement 인터페이스 기준)
-const SPEC_TOP_KEYS = new Set(['root', 'elements', 'state']);
+const SPEC_TOP_KEYS = new Set(['root', 'elements', 'state', 'lang', 'title']);
+// BCP 47-ish language tag: alphanumeric subtags joined by hyphens only.
+// The restricted charset also makes attribute injection via lang impossible.
+const LANG_TAG_RE = /^[A-Za-z]{1,8}(?:-[A-Za-z0-9]{1,8})*$/;
 const ELEMENT_KEYS = new Set(['type', 'props', 'children', 'slots', 'visible', 'on', 'repeat', 'watch']);
 // ActionBinding 필드 (core store-utils의 ActionBinding 인터페이스 기준)
 const ACTION_KEYS = new Set(['action', 'params', 'confirm', 'onSuccess', 'onError', 'preventDefault']);
@@ -424,13 +444,13 @@ const graphCheck = step('validate:graph', () => {
   // spec 최상위 알 수 없는 필드
   for (const k of Object.keys(normalized)) {
     if (!SPEC_TOP_KEYS.has(k)) {
-      errors.push(`  - spec 최상위에 알 수 없는 필드 "${k}" (허용: ${[...SPEC_TOP_KEYS].join(', ')})`);
+      errors.push(`  - unknown field "${k}" at spec top level (allowed: ${[...SPEC_TOP_KEYS].join(', ')})`);
     }
   }
 
   // elements는 요소 id 키의 평범한 객체여야 한다 (배열/문자열/scalar 거부)
   if (normalized.elements !== undefined && !isPlainObject(normalized.elements)) {
-    errors.push('  - elements는 요소 id 키의 평범한 객체여야 한다 (배열/문자열/scalar 거부)');
+    errors.push('  - elements must be a plain object keyed by element id (arrays/strings/scalars are rejected)');
     return { success: false, errors };
   }
 
@@ -444,14 +464,14 @@ const graphCheck = step('validate:graph', () => {
   const invalidElements = new Set<string>();
   for (const [key, el] of Object.entries(elements)) {
     if (!isPlainObject(el)) {
-      errors.push(`  - elements.${key}: 요소는 객체여야 한다 (null/배열/scalar 거부)`);
+      errors.push(`  - elements.${key}: element must be an object (null/arrays/scalars are rejected)`);
       invalidElements.add(key);
       continue;
     }
     for (const k of Object.keys(el)) {
       if (!ELEMENT_KEYS.has(k)) {
         errors.push(
-          `  - elements.${key}: 알 수 없는 필드 "${k}" (허용: ${[...ELEMENT_KEYS].join(', ')})`
+          `  - elements.${key}: unknown field "${k}" (allowed: ${[...ELEMENT_KEYS].join(', ')})`
         );
       }
     }
@@ -459,7 +479,20 @@ const graphCheck = step('validate:graph', () => {
 
   // state는 객체여야 한다
   if (normalized.state !== undefined && !isPlainObject(normalized.state)) {
-    errors.push('  - state는 객체여야 한다 (문자열/배열/scalar 거부)');
+    errors.push('  - state must be an object (strings/arrays/scalars are rejected)');
+  }
+
+  // lang/title: optional top-level document metadata (html lang / <title>)
+  if (
+    normalized.lang !== undefined &&
+    (typeof normalized.lang !== 'string' || !LANG_TAG_RE.test(normalized.lang))
+  ) {
+    errors.push(
+      `  - lang must be a BCP 47 language tag string (e.g. "en", "ko", "en-US") (got: ${showValue(normalized.lang)})`
+    );
+  }
+  if (normalized.title !== undefined && typeof normalized.title !== 'string') {
+    errors.push(`  - title must be a string (got: ${showValue(normalized.title)})`);
   }
 
   // on/watch/slots/children 값 형태 검증 (core UIElement 실스키마 기준)
@@ -480,14 +513,14 @@ const graphCheck = step('validate:graph', () => {
       if (v === undefined) continue;
       if (!isPlainObject(v)) {
         errors.push(
-          `  - elements.${key}.${field}: 객체여야 한다 (이벤트/상태 경로 -> ActionBinding 또는 ActionBinding 배열)`
+          `  - elements.${key}.${field}: must be an object (event/state path -> ActionBinding or array of ActionBindings)`
         );
         continue;
       }
       for (const [ev, binding] of Object.entries(v)) {
         if (!isActionBindingValue(binding)) {
           errors.push(
-            `  - elements.${key}.${field}.${ev}: ActionBinding 객체({ action: string, params?, ... }) 또는 ActionBinding 배열이어야 한다`
+            `  - elements.${key}.${field}.${ev}: must be an ActionBinding object ({ action: string, params?, ... }) or an array of ActionBindings`
           );
         }
       }
@@ -497,17 +530,17 @@ const graphCheck = step('validate:graph', () => {
       // 업스트림(@json-render/react)도 slots.default 사용을 금지하고 children을 지시한다
       // ("Never use slots.default"). 조용히 누락되는 대신 검증 단계에서 거부한다.
       errors.push(
-        `  - elements.${key}.slots: slots는 렌더링되지 않습니다 — 기본 슬롯 콘텐츠는 children을 사용하세요`
+        `  - elements.${key}.slots: slots are not rendered — use children for default slot content`
       );
     }
     if (el.children !== undefined) {
       if (!Array.isArray(el.children)) {
-        errors.push(`  - elements.${key}.children: 요소 id 배열이어야 한다`);
+        errors.push(`  - elements.${key}.children: must be an array of element ids`);
       } else {
         for (const entry of el.children) {
           if (typeof entry !== 'string') {
             errors.push(
-              `  - elements.${key}.children: 요소 id는 문자열이어야 한다 (받은 값: ${showValue(entry)})`
+              `  - elements.${key}.children: element ids must be strings (got: ${showValue(entry)})`
             );
           }
         }
@@ -521,7 +554,7 @@ const graphCheck = step('validate:graph', () => {
     const type = String(el.type);
     if (!components[type]) {
       errors.push(
-        `  - elements.${key}: 알 수 없는 컴포넌트 type "${type}" (사용 가능: ${artifactCatalog.componentNames.join(', ')})`
+        `  - elements.${key}: unknown component type "${type}" (available: ${artifactCatalog.componentNames.join(', ')})`
       );
     }
   }
@@ -564,7 +597,7 @@ const graphCheck = step('validate:graph', () => {
         comp !== undefined && Array.isArray(comp.slots) && comp.slots.length > 0;
       if (Array.isArray(el.children) && el.children.length > 0 && !hasSlotsDef) {
         errors.push(
-          `  - elements.${f.key}(${String(el.type)})는 children을 받을 수 없는 리프 컴포넌트인데 children이 있다`
+          `  - elements.${f.key} (${String(el.type)}) is a leaf component that cannot take children, but has children`
         );
       }
       frames.pop();
@@ -577,18 +610,18 @@ const graphCheck = step('validate:graph', () => {
     if (!elements[childKey]) {
       // 비정합 요소(null/scalar)는 "요소는 객체여야 한다"로 이미 보고됨 — 중복 보고 금지.
       if (!invalidElements.has(childKey)) {
-        errors.push(`  - elements.${f.key}의 children/slots 참조 실패: "${childKey}"`);
+        errors.push(`  - elements.${f.key} children/slots reference failed: "${childKey}"`);
       }
       continue;
     }
     if (onPath.has(childKey)) {
-      errors.push(`  - 순환 참조 감지: ${[...f.trail, f.key, childKey].join(' -> ')}`);
+      errors.push(`  - circular reference detected: ${[...f.trail, f.key, childKey].join(' -> ')}`);
       continue;
     }
     if (visited.has(childKey)) continue;
     if (frames.length >= MAX_DEPTH) {
       errors.push(
-        `  - spec 깊이가 ${MAX_DEPTH}을 초과했습니다 (children 중첩이 너무 깊거나 순환 참조일 수 있음)`
+        `  - spec depth exceeds ${MAX_DEPTH} (children nested too deeply, or a circular reference)`
       );
       depthExceeded = true;
       break;
@@ -600,7 +633,7 @@ const graphCheck = step('validate:graph', () => {
     for (const key of Object.keys(elements)) {
       // 비정합 요소는 "요소는 객체여야 한다"로 이미 보고됨 — 고아로 중복 보고하지 않는다.
       if (!visited.has(key) && !invalidElements.has(key)) {
-        errors.push(`  - elements.${key}: root(${root})에서 도달할 수 없는 고아 요소`);
+        errors.push(`  - elements.${key}: orphan element unreachable from root (${root})`);
       }
     }
   }
@@ -609,8 +642,8 @@ const graphCheck = step('validate:graph', () => {
 });
 if (!graphCheck.success) {
   fail(
-    `spec 그래프/구조 검증 실패:\n${graphCheck.errors.join('\n')}`,
-    '컴포넌트 type이 카탈로그에 있는지, 요소 그래프가 순환 없이 root에서 도달 가능한지, 필드 이름이 오타가 아닌지 확인하세요.'
+    `spec graph/structure validation failed:\n${graphCheck.errors.join('\n')}`,
+    'Check that component types exist in the catalog, the element graph is reachable from root without cycles, and field names are not misspelled.'
   );
 }
 
@@ -621,15 +654,15 @@ const structural = step('validate:structural', () => {
   } catch (e) {
     if (e instanceof RangeError) {
       fail(
-        'spec 구조가 너무 깊어서 검증할 수 없습니다.',
-        `children 중첩을 ${MAX_DEPTH} 이하로 줄여 주세요.`
+        'spec structure is nested too deeply to validate.',
+        `Reduce children nesting to ${MAX_DEPTH} or less.`
       );
     }
     throw e;
   }
 });
 if (!structural.valid) {
-  fail(`spec 구조 검증 실패:\n${formatSpecIssues(structural.issues)}`);
+  fail(`spec structure validation failed:\n${formatSpecIssues(structural.issues)}`);
 }
 
 // ── 4단계: 스키마 검증 (컴포넌트별 props 타입) ──────────────────────────
@@ -640,8 +673,8 @@ const schemaResult = step('validate:schema', () => {
   const errors: string[] = [];
   // zod union 실패는 "Invalid input"만 표시하므로 받은 값과 함께 보여준다.
   const LITERAL_LABEL: Record<string, string> = {
-    string: '문자열',
-    number: '수치',
+    string: 'string',
+    number: 'number',
     boolean: 'boolean',
   };
   const describeIssue = (
@@ -664,10 +697,10 @@ const schemaResult = step('validate:schema', () => {
       const field = issue.path[issue.path.length - 1];
       const allowed = typeof field === 'string' ? bindableFields[type]?.[field] : undefined;
       if (allowed) {
-        hint = `. ${allowed.map((t) => LITERAL_LABEL[t]).join('/')} 리터럴 또는 { "$bindState": "/경로" } 표현식만 허용한다`;
+        hint = `. Only a ${allowed.map((t) => LITERAL_LABEL[t]).join('/')} literal or a { "$bindState": "/path" } expression is allowed`;
       }
     }
-    return `Invalid input (받은 값: ${clipped})${hint}`;
+    return `Invalid input (got: ${clipped})${hint}`;
   };
   for (const [key, el] of Object.entries(normalized.elements ?? {})) {
     const comp = (artifactCatalog.data.components as Record<string, { props: unknown } | undefined>)[String(el.type)];
@@ -684,8 +717,8 @@ const schemaResult = step('validate:schema', () => {
 });
 if (!schemaResult.success) {
   fail(
-    `spec 스키마 검증 실패:\n${schemaResult.errors.join('\n')}`,
-    '컴포넌트 type과 props가 카탈로그 스키마와 일치하는지 확인하세요.'
+    `spec schema validation failed:\n${schemaResult.errors.join('\n')}`,
+    'Check that component types and props match the catalog schema.'
   );
 }
 
@@ -699,8 +732,8 @@ if (extractMode) {
     const outSpecFile = expandHome(args.out);
     if (fs.existsSync(outSpecFile) && fs.statSync(outSpecFile).isDirectory()) {
       fail(
-        `출력 경로가 디렉터리입니다: ${outSpecFile}`,
-        '--out은 파일 경로여야 한다. 디렉터리가 아니라 spec.json 파일 경로를 지정하세요.'
+        `output path is a directory: ${outSpecFile}`,
+        '--out must be a file path. Specify a spec.json file path, not a directory.'
       );
     }
     step('mkdir', () => {
@@ -708,8 +741,8 @@ if (extractMode) {
         fs.mkdirSync(path.dirname(outSpecFile), { recursive: true });
       } catch (e) {
         fail(
-          `출력 디렉터리를 만들 수 없습니다: ${e instanceof Error ? e.message : String(e)}`,
-          `${path.dirname(outSpecFile)}의 상위 경로가 파일인지, 쓰기 권한이 있는지 확인하세요.`
+          `cannot create output directory: ${e instanceof Error ? e.message : String(e)}`,
+          `Check whether a parent of ${path.dirname(outSpecFile)} is a file, and whether you have write permission.`
         );
       }
     });
@@ -717,12 +750,12 @@ if (extractMode) {
       fs.writeFileSync(outSpecFile, outJson);
     } catch (e) {
       fail(
-        `출력 파일 쓰기에 실패했습니다: ${e instanceof Error ? e.message : String(e)}`,
-        `${outSpecFile}의 쓰기 권한과 경로를 확인하세요.`
+        `failed to write output file: ${e instanceof Error ? e.message : String(e)}`,
+        `Check the write permission and path for ${outSpecFile}.`
       );
     }
     console.error(
-      `추출: ${outSpecFile} (elements: ${Object.keys(normalized.elements ?? {}).length}, sha256 검증 통과)`
+      `Extracted: ${outSpecFile} (elements: ${Object.keys(normalized.elements ?? {}).length}, sha256 verified)`
     );
   } else {
     console.log(outJson);
@@ -750,8 +783,8 @@ const outFile =
 // out이 기존 디렉터리면 쓰기 실패 전 명확히 거부
 if (fs.existsSync(outFile) && fs.statSync(outFile).isDirectory()) {
   fail(
-    `출력 경로가 디렉터리입니다: ${outFile}`,
-    '--out은 파일 경로여야 한다. 디렉터리가 아니라 html 파일 경로를 지정하세요.'
+    `output path is a directory: ${outFile}`,
+    '--out must be a file path. Specify an html file path, not a directory.'
   );
 }
 step('mkdir', () => {
@@ -759,8 +792,8 @@ step('mkdir', () => {
     fs.mkdirSync(path.dirname(outFile), { recursive: true });
   } catch (e) {
     fail(
-      `출력 디렉터리를 만들 수 없습니다: ${e instanceof Error ? e.message : String(e)}`,
-      `${path.dirname(outFile)}의 상위 경로가 파일인지, 쓰기 권한이 있는지 확인하세요.`
+      `cannot create output directory: ${e instanceof Error ? e.message : String(e)}`,
+      `Check whether a parent of ${path.dirname(outFile)} is a file, and whether you have write permission.`
     );
   }
 });
@@ -791,8 +824,8 @@ if (!bundleMode) {
   );
   if (result.rejection) {
     fail(
-      `정적 렌더링 거부: ${result.rejection.reason}`,
-      '이 아티팩트는 정적으로 렌더링할 수 없습니다. --bundle 플래그로 인터랙티브 모드를 사용하세요.'
+      `static rendering rejected: ${result.rejection.reason}`,
+      'This artifact cannot be rendered statically — use the --bundle flag for interactive mode.'
     );
   }
   warnings = result.warnings;
@@ -804,24 +837,30 @@ const html = step('assemble', () => {
   const cssFile = path.join(pkgRoot, 'dist', 'styles.css');
   if (!fs.existsSync(cssFile)) {
     fail(
-      `${cssFile} 이(가) 없습니다.`,
-      '패키지 빌드 산출물이 손상되었는지 확인하세요. npm run build로 재생성할 수 있다.'
+      `${cssFile} is missing.`,
+      'Check whether the package build output is corrupted. Regenerate it with npm run build.'
     );
   }
   const tailwindCss = fs.readFileSync(cssFile, 'utf8').replace(/<\/(style)/gi, '<\\/$1');
 
-  // <title>에 들어가는 이름은 html 이스케이프 (디렉터리/파일명의 특수문자 대응)
-  const safeName = String(name).replace(
-    /[&<>"']/g,
-    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string
-  );
+  // Document lang/title: optional spec top-level fields, English defaults.
+  // lang is validated against LANG_TAG_RE (attribute-injection safe); the
+  // title text is html-escaped (spec title, or the directory/file name).
+  const escapeHtmlText = (s: string): string =>
+    s.replace(
+      /[&<>"']/g,
+      (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string
+    );
+  const docLang = typeof normalized.lang === 'string' ? normalized.lang : 'en';
+  const docTitle =
+    typeof normalized.title === 'string' ? normalized.title : `Artifact — ${String(name)}`;
 
   const head = `<!DOCTYPE html>
-<html lang="ko">
+<html lang="${escapeHtmlText(docLang)}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>아티팩트 — ${safeName}</title>
+<title>${escapeHtmlText(docTitle)}</title>
 <style>${tailwindCss}</style>
 </head>
 <body class="bg-white dark:bg-[#0d1017]">`;
@@ -832,8 +871,8 @@ const html = step('assemble', () => {
     const bundleFile = path.join(pkgRoot, 'dist', 'renderer-bundle.js');
     if (!fs.existsSync(bundleFile)) {
       fail(
-        `${bundleFile} 이(가) 없습니다.`,
-        '패키지 빌드 산출물이 손상되었는지 확인하세요. npm run build로 재생성할 수 있다.'
+        `${bundleFile} is missing.`,
+        'Check whether the package build output is corrupted. Regenerate it with npm run build.'
       );
     }
     const bundleJs = fs
@@ -861,16 +900,16 @@ step('write', () => {
     fs.writeFileSync(outFile, html);
   } catch (e) {
     fail(
-      `출력 파일 쓰기에 실패했습니다: ${e instanceof Error ? e.message : String(e)}`,
-      `${outFile}의 쓰기 권한과 경로를 확인하세요.`
+      `failed to write output file: ${e instanceof Error ? e.message : String(e)}`,
+      `Check the write permission and path for ${outFile}.`
     );
   }
 });
 
 // 판정 로그 (한 줄) — 빌드 로그(stderr)에 남긴다.
 // 정적 렌더 거부(rejection)는 위 fail()에서 빌드 실패로 이미 보고된다.
-console.error(`판정: mode=${bundleMode ? 'bundle' : 'static'} warnings=${warnings.length}`);
-for (const w of warnings) console.error(`  경고: ${w}`);
+console.error(`verdict: mode=${bundleMode ? 'bundle' : 'static'} warnings=${warnings.length}`);
+for (const w of warnings) console.error(`  warning: ${w}`);
 
 console.log(
   JSON.stringify({

@@ -1,12 +1,14 @@
-# Publishing Adapter Guide (발행 어댑터 계약 명세)
+# Publishing Adapter Guide
 
-`artifact` 스킬은 로컬 빌드까지만 담당하고, 발행은 **사용자가 만든 CLI**가 수행한다.
-이 문서는 그 CLI가 따라야 할 계약 명세다. Firestore 외의 백엔드(git 레지스트리,
-정적 호스팅 등)도 이 계약만 구현하면 `artifact-publish` 스킬과 호환된다.
+**English** | [한국어](publishing-adapter.ko.md)
 
-## 설정 파일
+The `artifact` skill only handles the local build; publishing is performed by **a CLI you write yourself**.
+This document is the contract that CLI must follow. Any backend other than Firestore (a git registry,
+static hosting, …) is compatible with the `artifact-publish` skill as long as it implements this contract.
 
-`~/.config/artifact/config.json` — 발행 관련 설정의 단일 진실:
+## Config file
+
+`~/.config/artifact/config.json` — the single source of truth for publishing settings:
 
 ```json
 {
@@ -16,65 +18,65 @@
 }
 ```
 
-| 키 | 값 | 설명 |
+| Key | Value | Description |
 |---|---|---|
-| `publish` | `optional` \| `required` \| `never` | 발행 정책. 기본 `optional` (파일 없으면 동일) |
-| `cli` | 경로 | 발행 CLI. `ARTIFACT_PUBLISH_CLI` 환경변수가 우선 |
-| `urlBase` | URL | 발행본 서빙 기본 URL. CLI가 url을 반환하지 않을 때 `{urlBase}/{slug}`로 조립 |
+| `publish` | `optional` \| `required` \| `never` | Publishing policy. Default `optional` (also when the file is missing) |
+| `cli` | path | Publishing CLI. The `ARTIFACT_PUBLISH_CLI` environment variable takes precedence |
+| `urlBase` | URL | Base URL for serving published artifacts. Used as `{urlBase}/{slug}` when the CLI doesn't return a URL |
 
-값 검증 규칙 (config 작성 시):
+Validation rules (when writing the config):
 
-- `publish`: `optional|required|never` 중 하나만 허용.
-- `cli`: 절대경로 또는 `~/`로 시작하는 경로. 파일 존재 확인.
-- `urlBase`: `https://`로 시작해야 하며 끝 슬래시는 제거하고 저장.
-- config는 기본 visibility를 관리하지 않는다 — visibility는 발행 시 `--visibility` 인자로 결정.
+- `publish`: only one of `optional|required|never` is allowed.
+- `cli`: an absolute path or a path starting with `~/`. Check that the file exists.
+- `urlBase`: must start with `https://`; strip any trailing slash before saving.
+- The config does not manage a default visibility — visibility is decided per publish via the `--visibility` argument.
 
-## CLI 계약
+## CLI contract
 
-### 명령
+### Commands
 
 ```bash
-<cli> create --kind spec --spec <spec.json> --title "제목" [--summary "한줄요약"] [--slug <slug>] [--description "설명"] [--visibility public|private]
-<cli> create --file <html> --title "제목" [--summary "한줄요약"] [--slug <slug>] [--description "설명"] [--visibility public|private]
+<cli> create --kind spec --spec <spec.json> --title "Title" [--summary "One-line summary"] [--slug <slug>] [--description "Description"] [--visibility public|private]
+<cli> create --file <html> --title "Title" [--summary "One-line summary"] [--slug <slug>] [--description "Description"] [--visibility public|private]
 <cli> list
 <cli> get --slug <slug>
-<cli> update --slug <slug> [--file <html>|--spec <json>] [--title "제목"] [--summary "한줄요약"] [--description "설명"] [--visibility public|private]
+<cli> update --slug <slug> [--file <html>|--spec <json>] [--title "Title"] [--summary "One-line summary"] [--description "Description"] [--visibility public|private]
 <cli> delete --slug <slug>
 ```
 
-- `--kind spec` (기본): spec JSON을 받아 렌더링된 html을 함께 저장. `--kind html`이면 원본 html만 저장.
-- `--slug` 생략 시 `--title` 또는 파일명에서 슬러그 생성 (중복 시 확인).
-- `--visibility` 기본값은 백엔드 재량이지만 `private`를 권장.
+- `--kind spec` (default): accept a spec JSON and store it together with the rendered html. With `--kind html`, store only the original html.
+- If `--slug` is omitted, derive the slug from `--title` or the file name (confirm on duplicates).
+- The `--visibility` default is up to the backend, but `private` is recommended.
 
-### 출력 규격
+### Output format
 
-- 모든 명령은 **stdout에 JSON**을 출력한다 (로그·오류는 stderr).
+- Every command prints **JSON to stdout** (logs and errors go to stderr).
 - `create` → `{ "id": "<slug>", "url": "https://..." }`
 - `list` → `[{ "id", "title", "kind", "summary", "visibility", ... }]`
-- `get` → 문서 전체 (spec/html 포함)
-- 실패 시 exit code ≠ 0 + stderr에 원인.
+- `get` → the full document (including spec/html)
+- On failure, exit code ≠ 0 with the cause on stderr.
 
-### 인증
+### Authentication
 
-- 자격증명은 **전역 환경변수**로만 주입한다 (예: Firestore면 `FIREBASE_PROJECT_ID`,
-  `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY`). 인자·spec·html에 자격증명을 넣지 않는다.
-- CLI는 `.env`를 로드해도 되지만, 이미 설정된 전역 환경변수가 우선해야 한다.
+- Inject credentials only via **global environment variables** (e.g. for Firestore: `FIREBASE_PROJECT_ID`,
+  `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY`). Never put credentials in arguments, the spec, or the html.
+- The CLI may load a `.env` file, but already-set global environment variables must take precedence.
 
-## Firestore 예시
+## Firestore example
 
-가장 흔한 구현. 의존성은 `firebase-admin` (v13 계열 권장 — v14는 API가 개편됨).
+The most common implementation. The dependency is `firebase-admin` (the v13 line is recommended — v14 overhauled the API).
 
-`publish.mjs`를 `~/.config/artifact/`에 두는 경우, 그 디렉터리에 자체 package.json/node_modules를
-마련해야 import가 동작한다:
+If you put `publish.mjs` in `~/.config/artifact/`, that directory needs its own package.json/node_modules
+for imports to work:
 
 ```bash
 cd ~/.config/artifact
-npm init -y                        # package.json이 없다면
-npm install firebase-admin@^13     # v13 권장 — v14는 API가 개편됨
+npm init -y                        # if there is no package.json yet
+npm install firebase-admin@^13     # v13 recommended — v14 overhauled the API
 ```
 
 ```js
-// publish.mjs 골격 (node, ESM)
+// publish.mjs skeleton (node, ESM)
 import admin from 'firebase-admin';
 import { getFirestore } from 'firebase-admin/firestore';
 
@@ -88,22 +90,22 @@ admin.initializeApp({
 const db = getFirestore();
 const col = () => db.collection('artifacts');
 
-// create: 문서 ID = slug, 필드 { title, kind, summary, description, visibility, spec?, html, updatedAt }
+// create: document ID = slug, fields { title, kind, summary, description, visibility, spec?, html, updatedAt }
 // list: col().orderBy('updatedAt','desc').get()
 // get/update/delete: col().doc(slug)
-// url: `https://{서빙 도메인}/artifact/{slug}` — Next.js 뷰어 등 본인 서빙 구성에 맞게 조립
+// url: `https://{serving domain}/artifact/{slug}` — assemble to match your serving setup, e.g. a Next.js viewer
 ```
 
-서빙 쪽(선택): 아티팩트를 웹에 올리려면 `GET /artifact/{slug}` 라우트가 Firestore 문서를
-읽어 렌더링하는 구성이 일반적이다 (저장소 사용자의 duck-blog가 참고 구현).
+Serving side (optional): to put artifacts on the web, the usual setup is a `GET /artifact/{slug}` route that
+reads the Firestore document and renders it (the repository author's duck-blog is a reference implementation).
 
-## 스킬 연결
+## Skill wiring
 
-1. `skills/publish-init` — 이 위저드가 config를 작성하고 CLI를 검증한다 (최초 1회).
-2. `skills/artifact-publish` — config의 `cli`/`urlBase`를 읽어 발행을 수행한다 (평상시).
-3. `skills/artifact` — `publish` 정책을 읽어 빌드 후 발행 여부를 결정한다.
+1. `skills/publish-init` — this wizard writes the config and verifies the CLI (once).
+2. `skills/artifact-publish` — reads `cli`/`urlBase` from the config and performs publishing (day to day).
+3. `skills/artifact` — reads the `publish` policy and decides whether to publish after a build.
 
-세 스킬 모두 `artifact-renderer` npm 패키지에 함께 배포된다:
+All three skills ship inside the `artifact-renderer` npm package:
 
 ```bash
 cp -R "$(npm root -g)/artifact-renderer/skills/"* <your agent's skills dir>/   # e.g. ~/.config/opencode/skill/, ~/.claude/skills/

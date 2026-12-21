@@ -182,12 +182,12 @@ test('정적 렌더 경고 세트: 표시 전용 폼 ×6 (픽스처 고정)', ()
   // on이 없으므로 경고 없음(LinkButton click 경고도 on.click이 있을 때만).
   // 폼 입력 6종(TextInput×2, Textarea, Select, Checkbox×2)은 표시 전용 경고.
   const expected = [
-    '"input"(TextInput)는 표시 전용 폼 입력입니다 — 정적 모드에서는 값이 변하지 않습니다. 인터랙션이 필요하면 --bundle 플래그를 사용하세요.',
-    '"inputTyped"(TextInput)는 표시 전용 폼 입력입니다 — 정적 모드에서는 값이 변하지 않습니다. 인터랙션이 필요하면 --bundle 플래그를 사용하세요.',
-    '"textarea"(Textarea)는 표시 전용 폼 입력입니다 — 정적 모드에서는 값이 변하지 않습니다. 인터랙션이 필요하면 --bundle 플래그를 사용하세요.',
-    '"select"(Select)는 표시 전용 폼 입력입니다 — 정적 모드에서는 값이 변하지 않습니다. 인터랙션이 필요하면 --bundle 플래그를 사용하세요.',
-    '"checkOn"(Checkbox)는 표시 전용 폼 입력입니다 — 정적 모드에서는 값이 변하지 않습니다. 인터랙션이 필요하면 --bundle 플래그를 사용하세요.',
-    '"checkOff"(Checkbox)는 표시 전용 폼 입력입니다 — 정적 모드에서는 값이 변하지 않습니다. 인터랙션이 필요하면 --bundle 플래그를 사용하세요.',
+    '"input" (TextInput) is a display-only form input — its value does not change in static mode. If you need interaction, use the --bundle flag.',
+    '"inputTyped" (TextInput) is a display-only form input — its value does not change in static mode. If you need interaction, use the --bundle flag.',
+    '"textarea" (Textarea) is a display-only form input — its value does not change in static mode. If you need interaction, use the --bundle flag.',
+    '"select" (Select) is a display-only form input — its value does not change in static mode. If you need interaction, use the --bundle flag.',
+    '"checkOn" (Checkbox) is a display-only form input — its value does not change in static mode. If you need interaction, use the --bundle flag.',
+    '"checkOff" (Checkbox) is a display-only form input — its value does not change in static mode. If you need interaction, use the --bundle flag.',
   ];
   assert.deepEqual(result.warnings, expected);
 });

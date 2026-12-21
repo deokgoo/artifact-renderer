@@ -58,6 +58,9 @@ export type StaticSpec = {
   root: string;
   elements: Record<string, StaticElement>;
   state?: Record<string, unknown>;
+  // Document metadata — consumed by the CLI when assembling the html shell.
+  lang?: string;
+  title?: string;
 };
 
 /** 정적 렌더가 거부한 요소 — CLI가 빌드 실패로 변환한다. */
@@ -135,7 +138,7 @@ export class StaticRenderer {
     const root = this.spec.elements[this.spec.root];
     let body = '';
     if (!root) {
-      this.warnings.push(`루트 요소 "${this.spec.root}"을(를) 찾을 수 없습니다 — 빈 내용을 렌더링합니다.`);
+      this.warnings.push(`root element "${this.spec.root}" not found — rendering empty content.`);
     } else {
       body = this.walk(this.spec.root, { stateModel: this.spec.state ?? {} }, null) ?? '';
     }
@@ -163,7 +166,7 @@ export class StaticRenderer {
     if (this.rejection) return null; // 거부 발견 이후에는 더 진행하지 않는다
     const element = this.spec.elements[elementKey];
     if (!element) {
-      this.warn(`"${elementKey}" 요소를 찾을 수 없습니다 — 렌더링하지 않습니다.`);
+      this.warn(`element "${elementKey}" not found — not rendering it.`);
       return null;
     }
 
@@ -187,8 +190,8 @@ export class StaticRenderer {
         elementKey,
         type: element.type,
         reason:
-          `"${elementKey}"(${element.type})에 watch 상태 감시자가 있습니다. ` +
-          `watch는 정적 모드에서 실행되지 않습니다 — --bundle 플래그로 인터랙티브 모드를 사용하세요.`,
+          `"${elementKey}" (${element.type}) has a watch state watcher. ` +
+          `watch does not run in static mode — use the --bundle flag for interactive mode.`,
       };
       return null;
     }
@@ -204,16 +207,16 @@ export class StaticRenderer {
         elementKey,
         type: element.type,
         reason:
-          `"${elementKey}"(${element.type})의 ${boundField}가 $bindState에 바인딩되어 있습니다. ` +
-          `정적 모드에서는 상태 연동이 불가능합니다 — --bundle 플래그로 인터랙티브 모드를 사용하세요.`,
+          `"${elementKey}" (${element.type}) ${boundField} is bound to $bindState. ` +
+          `State binding is not possible in static mode — use the --bundle flag for interactive mode.`,
       };
       return null;
     }
     // 표시 전용 폼 입력(리터럴 값) — 정적 스냅샷 + 경고.
     if (FORM_INPUT_TYPES.has(element.type)) {
       this.warn(
-        `"${elementKey}"(${element.type})는 표시 전용 폼 입력입니다 — 정적 모드에서는 값이 변하지 않습니다. ` +
-          `인터랙션이 필요하면 --bundle 플래그를 사용하세요.`
+        `"${elementKey}" (${element.type}) is a display-only form input — its value does not change in static mode. ` +
+          `If you need interaction, use the --bundle flag.`
       );
     }
 
@@ -250,12 +253,12 @@ export class StaticRenderer {
     const repeat = element.repeat!;
     const statePath = resolveRepeatStatePath(repeat.statePath, repeatScope?.basePath);
     if (statePath === undefined) {
-      this.warn(`"${element.type}"의 repeat.statePath에 $item이 repeat 스코프 밖에서 사용되었습니다 — 렌더링하지 않습니다.`);
+      this.warn(`"${element.type}" repeat.statePath uses $item outside a repeat scope — not rendering it.`);
       return '';
     }
     const items = getByPath(ctx.stateModel, statePath) ?? [];
     if (!Array.isArray(items)) {
-      this.warn(`"${element.type}"의 repeat statePath("${statePath}")가 배열이 아닙니다 — 렌더링하지 않습니다.`);
+      this.warn(`"${element.type}" repeat statePath ("${statePath}") is not an array — not rendering it.`);
       return '';
     }
     const parts: string[] = [];
@@ -338,7 +341,7 @@ export class StaticRenderer {
         return this.renderHtmlEmbed(props);
       default:
         // 카탈로그 검증에서 unknown type은 이미 걸러지지만, 방어적으로 처리
-        this.warn(`알 수 없는 컴포넌트 타입 "${type}" — 빈 요소로 렌더링합니다.`);
+        this.warn(`unknown component type "${type}" — rendering an empty element.`);
         return '';
     }
   }
@@ -423,7 +426,7 @@ export class StaticRenderer {
     // 정적에서 죽을 emit이므로 경고. 바인딩이 없으면 죽을 것도 없다(오탐 방지).
     if (on && on.press !== undefined) {
       this.warn(
-        `"${elementKey}"(Button)의 press 이벤트는 정적 모드에서 동작하지 않습니다 — 인터랙션이 필요하면 --bundle 플래그를 사용하세요.`
+        `"${elementKey}" (Button) press event does not work in static mode — if you need interaction, use the --bundle flag.`
       );
     }
     const variants: Record<string, string> = {
@@ -605,7 +608,7 @@ export class StaticRenderer {
     // 정적 모드에서도 동작한다. click 이벤트(on)는 정적에서 죽은 코드 → 경고.
     if (on && on.click !== undefined) {
       this.warn(
-        `"${elementKey}"(LinkButton)의 click 이벤트는 정적 모드에서 동작하지 않습니다(href는 동작) — 인터랙션이 필요하면 --bundle 플래그를 사용하세요.`
+        `"${elementKey}" (LinkButton) click event does not work in static mode (href still works) — if you need interaction, use the --bundle flag.`
       );
     }
     const variants: Record<string, string> = {
@@ -631,8 +634,8 @@ export class StaticRenderer {
         elementKey,
         type: 'Chart',
         reason:
-          `"${elementKey}"(Chart)의 type "${type ?? '(미지정)'}"은(는) 정적 SVG 렌더 범위가 아닙니다 ` +
-          `(지원: line/bar/doughnut) — --bundle 플래그로 인터랙티브 모드를 사용하세요.`,
+          `"${elementKey}" (Chart) type "${type ?? '(unspecified)'}" is outside the static SVG rendering range ` +
+          `(supported: line/bar/doughnut) — use the --bundle flag for interactive mode.`,
       };
       return '';
     }
@@ -666,7 +669,7 @@ export class StaticRenderer {
       this.rejection = {
         elementKey,
         type: 'Mermaid',
-        reason: `"${elementKey}"(Mermaid)의 chart 텍스트가 비어 있습니다 — 정적 렌더링할 내용이 없습니다.`,
+        reason: `"${elementKey}" (Mermaid) chart text is empty — there is nothing to render statically.`,
       };
       return '';
     }
@@ -693,7 +696,7 @@ export class StaticRenderer {
         ? props.title
         : typeof props.caption === 'string' && props.caption
           ? props.caption
-          : '임베드된 html';
+          : 'Embedded HTML';
     const caption = typeof props.caption === 'string' && props.caption ? `<figcaption class="${cls('mt-1.5 text-xs', C.muted)}">${escapeHtml(props.caption)}</figcaption>` : '';
     // height prop이 없으면 srcdoc에 auto-height 보고 스크립트를 주입한다
     // (HtmlEmbedView의 srcdoc 조립과 동일 — 페이지 수준 리스너는 EMBED_AUTO_HEIGHT_SCRIPT).
@@ -765,10 +768,10 @@ function mermaidBootstrapScript(): string {
         tasks.push(window.mermaid.render(id, pre.textContent).then(function(r){
           var container = fig.querySelector('.mermaid-container');
           container.innerHTML = r.svg;
-        }).catch(function(){ /* 폴백 <pre> 유지 */ }));
+        }).catch(function(){ /* keep fallback <pre> */ }));
       });
       return Promise.all(tasks);
-    } catch (e) { /* 폴백 <pre> 유지 */ }
+    } catch (e) { /* keep fallback <pre> */ }
   };
   document.head.appendChild(s);
 })();

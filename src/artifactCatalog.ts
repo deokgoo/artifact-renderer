@@ -12,7 +12,7 @@ const bindExpr = z
   .object({
     $bindState: z.string().refine(
       (p) => p.startsWith('/') && p.length > 1,
-      { message: '$bindState 경로는 "/"로 시작하는 비어 있지 않은 경로여야 한다 (예: "/name")' }
+      { message: '$bindState path must be a non-empty path starting with "/" (e.g. "/name")' }
     ),
   })
   .strict();
@@ -97,7 +97,7 @@ const safeHref = z.string().refine(
   },
   {
     message:
-      'href는 http:/https:/mailto:/tel:, 상대경로(page.html, foo/bar, /path), 앵커(#), 쿼리(?)만 허용한다 (javascript:/data: 등 그 외 스킴, 프로토콜 상대 //, 역슬래시 포함 경로 거부, 제어문자 포함 불가)',
+      'href only allows http:/https:/mailto:/tel:, relative paths (page.html, foo/bar, /path), anchors (#), and queries (?) (other schemes such as javascript:/data:, protocol-relative //, paths containing backslashes, and control characters are rejected)',
   }
 );
 
@@ -114,21 +114,21 @@ const safeHref = z.string().refine(
 const components = {
   Stack: {
     description:
-      '요소를 세로 또는 가로로 배치하는 컨테이너. 대부분의 레이아웃은 Stack으로 구성한다.',
+      'Container that lays out elements vertically or horizontally. Most layouts are built from Stack.',
     props: z
       .object({
         direction: z.enum(['vertical', 'horizontal']).default('vertical'),
-        gap: z.number().int().min(0).max(64).default(12).describe('자식 사이 간격(px)'),
+        gap: z.number().int().min(0).max(64).default(12).describe('gap between children (px)'),
         align: z.enum(['start', 'center', 'end', 'stretch']).optional(),
         justify: z.enum(['start', 'center', 'end', 'between']).optional(),
         wrap: z.boolean().default(false),
-        padding: z.number().int().min(0).max(64).optional().describe('내부 여백(px)'),
+        padding: z.number().int().min(0).max(64).optional().describe('inner padding (px)'),
       })
       .strict(),
     slots: ['default'],
   },
   Card: {
-    description: '제목/부제와 내용을 담는 카드 컨테이너.',
+    description: 'Card container holding a title/subtitle and content.',
     props: z
       .object({
         title: z.string().optional(),
@@ -138,10 +138,10 @@ const components = {
     slots: ['default'],
   },
   Text: {
-    description: '텍스트 한 덩어리. variant로 위계를 지정한다.',
+    description: 'A block of text. Use variant to set the hierarchy.',
     props: z
       .object({
-        content: z.string().describe('표시할 텍스트'),
+        content: z.string().describe('text to display'),
         variant: z
           .enum(['h1', 'h2', 'h3', 'body', 'caption', 'muted', 'code'])
           .default('body'),
@@ -149,7 +149,7 @@ const components = {
       .strict(),
   },
   Button: {
-    description: '클릭 버튼. press 이벤트에 액션을 바인딩한다(예: setState).',
+    description: 'Click button. Bind an action to the press event (e.g. setState).',
     props: z
       .object({
         label: z.string(),
@@ -160,33 +160,33 @@ const components = {
       .strict(),
   },
   TextInput: {
-    description: '한 줄 텍스트 입력. value에 { "$bindState": "/경로" }로 양방향 바인딩한다.',
+    description: 'Single-line text input. Two-way bind value with { "$bindState": "/path" }.',
     props: z
       .object({
         label: z.string().optional(),
         placeholder: z.string().optional(),
-        value: z.union([z.string(), z.number(), bindExpr]).describe('문자열/수치 리터럴 또는 $bindState 표현식'),
+        value: z.union([z.string(), z.number(), bindExpr]).describe('string/number literal or $bindState expression'),
         type: z.enum(['text', 'number', 'email', 'url', 'date']).default('text'),
       })
       .strict(),
   },
   Textarea: {
-    description: '여러 줄 텍스트 입력. value에 $bindState 바인딩.',
+    description: 'Multi-line text input. Bind value with $bindState.',
     props: z
       .object({
         label: z.string().optional(),
         placeholder: z.string().optional(),
-        value: z.union([z.string(), z.number(), bindExpr]).describe('문자열/수치 리터럴 또는 $bindState 표현식'),
+        value: z.union([z.string(), z.number(), bindExpr]).describe('string/number literal or $bindState expression'),
         rows: z.number().int().min(2).max(20).default(4),
       })
       .strict(),
   },
   Select: {
-    description: '드롭다운 선택. value에 $bindState 바인딩.',
+    description: 'Dropdown select. Bind value with $bindState.',
     props: z
       .object({
         label: z.string().optional(),
-        value: z.union([z.string(), bindExpr]).describe('문자열 리터럴 또는 $bindState 표현식'),
+        value: z.union([z.string(), bindExpr]).describe('string literal or $bindState expression'),
         options: z
           .array(
             z.union([
@@ -194,21 +194,21 @@ const components = {
               z.object({ label: z.string(), value: z.string() }).strict(),
             ])
           )
-          .describe('문자열 배열 또는 {label,value} 배열'),
+          .describe('array of strings or array of {label,value}'),
       })
       .strict(),
   },
   Checkbox: {
-    description: '체크박스. checked에 $bindState 바인딩.',
+    description: 'Checkbox. Bind checked with $bindState.',
     props: z
       .object({
         label: z.string(),
-        checked: z.union([z.boolean(), bindExpr]).describe('boolean 리터럴 또는 $bindState 표현식'),
+        checked: z.union([z.boolean(), bindExpr]).describe('boolean literal or $bindState expression'),
       })
       .strict(),
   },
   Badge: {
-    description: '작은 상태 라벨.',
+    description: 'Small status label.',
     props: z
       .object({
         label: z.string(),
@@ -217,7 +217,7 @@ const components = {
       .strict(),
   },
   Stat: {
-    description: '큰 숫자 지표 하나(라벨 + 값).',
+    description: 'One large numeric metric (label + value).',
     props: z
       .object({
         label: z.string(),
@@ -227,7 +227,7 @@ const components = {
       .strict(),
   },
   Alert: {
-    description: '강조 메시지 박스.',
+    description: 'Highlighted message box.',
     props: z
       .object({
         tone: z.enum(['info', 'success', 'warning', 'danger']).default('info'),
@@ -238,10 +238,10 @@ const components = {
     slots: ['default'],
   },
   ProgressBar: {
-    description: '진행률 막대.',
+    description: 'Progress bar.',
     props: z
       .object({
-        value: z.number().min(0).describe('현재 값'),
+        value: z.number().min(0).describe('current value'),
         max: z.number().min(1).default(100),
         label: z.string().optional(),
       })
@@ -251,17 +251,17 @@ const components = {
           ctx.addIssue({
             code: 'custom',
             path: ['value'],
-            message: `value(${val.value})가 max(${val.max})보다 클 수 없다`,
+            message: `value (${val.value}) must not exceed max (${val.max})`,
           });
         }
       }),
   },
   Divider: {
-    description: '가로 구분선.',
+    description: 'Horizontal divider.',
     props: z.object({}).strict(),
   },
   Image: {
-    description: '이미지 + 캡션.',
+    description: 'Image + caption.',
     props: z
       .object({
         src: z.string(),
@@ -271,17 +271,17 @@ const components = {
       .strict(),
   },
   LinkButton: {
-    description: '외부 링크로 이동하는 버튼.',
+    description: 'Button that navigates to an external link.',
     props: z
       .object({
-        href: safeHref.describe('http/https/상대경로/앵커. javascript: 등 위험 스킴 거부'),
+        href: safeHref.describe('http/https/relative path/anchor. Dangerous schemes such as javascript: are rejected'),
         label: z.string(),
         variant: z.enum(['primary', 'secondary', 'ghost']).default('secondary'),
       })
       .strict(),
   },
   DataTable: {
-    description: '간단한 표. 열 이름과 문자열 행 배열.',
+    description: 'Simple table. Column names and an array of string rows.',
     props: z
       .object({
         columns: z.array(z.string()),
@@ -294,7 +294,7 @@ const components = {
             ctx.addIssue({
               code: 'custom',
               path: ['rows', i],
-              message: `rows[${i}]의 셀 수가 columns(${val.columns.length}개)와 다릅니다 (실제 ${row.length}개)`,
+              message: `rows[${i}] cell count (${row.length}) does not match columns (${val.columns.length})`,
             });
           }
         });
@@ -302,36 +302,36 @@ const components = {
   },
   Mermaid: {
     description:
-      '머메이드 다이어그램을 클라이언트에서 렌더링한다. chart에 flowchart/sequence 등 머메이드 소스를 넣는다. 라이브러리는 이 컴포넌트가 사용될 때만 CDN에서 로드된다(해당 아티팩트만 네트워크 필요).',
+      'Renders a Mermaid diagram on the client. Put Mermaid source (flowchart/sequence/etc.) in chart. The library loads from a CDN only when this component is used (only that artifact needs network access).',
     props: z
       .object({
-        chart: z.string().describe('머메이드 다이어그램 소스 (예: "flowchart LR\\n  A --> B")'),
+        chart: z.string().describe('Mermaid diagram source (e.g. "flowchart LR\\n  A --> B")'),
         caption: z.string().optional(),
       })
       .strict(),
   },
   Chart: {
     description:
-      'chart.js 기반 선형/막대 그래프. 시계열 추세, 종목별 손익 비교 등에 사용한다. 라이브러리는 이 컴포넌트가 사용될 때만 지연 로드된다.',
+      'chart.js-based line/bar chart. Use for time-series trends, per-item profit/loss comparisons, and similar. The library is lazy-loaded only when this component is used.',
     props: z
       .object({
         type: z.enum(['line', 'bar', 'doughnut']).default('line'),
-        labels: z.array(z.string()).describe('x축 라벨'),
+        labels: z.array(z.string()).describe('x-axis labels'),
         series: z.array(
           z.object({
-            label: z.string().describe('시리즈 이름(범례)'),
-            data: z.array(z.number()).describe('labels와 같은 길이의 수치 배열'),
-            color: z.string().optional().describe('CSS 색상 (예: "#2563eb"). 없으면 기본 팔레트'),
+            label: z.string().describe('series name (legend)'),
+            data: z.array(z.number()).describe('array of numbers with the same length as labels'),
+            color: z.string().optional().describe('CSS color (e.g. "#2563eb"). Defaults to the palette'),
           }).strict()
         ),
-        horizontal: z.boolean().default(false).describe('bar 전용: 가로 막대'),
+        horizontal: z.boolean().default(false).describe('bar only: horizontal bars'),
         colorByValue: z
           .boolean()
           .default(false)
-          .describe('bar 단일 시리즈 전용: 양수 초록, 음수 빨강'),
-        cutout: z.string().optional().describe('doughnut 전용: 중앙 구멍 크기 (예: "62%"). 없으면 기본값'),
-        ySuffix: z.string().optional().describe('y축 눈금 접미사 (예: "%")'),
-        height: z.number().int().min(120).max(800).default(280).describe('차트 높이(px)'),
+          .describe('single-series bar only: positive green, negative red'),
+        cutout: z.string().optional().describe('doughnut only: center hole size (e.g. "62%"). Defaults when omitted'),
+        ySuffix: z.string().optional().describe('y-axis tick suffix (e.g. "%")'),
+        height: z.number().int().min(120).max(800).default(280).describe('chart height (px)'),
         caption: z.string().optional(),
       })
       .strict()
@@ -341,7 +341,7 @@ const components = {
             ctx.addIssue({
               code: 'custom',
               path: ['series', i, 'data'],
-              message: `series[${i}]("${s.label}")의 data 길이가 labels(${val.labels.length}개)와 다릅니다 (실제 ${s.data.length}개)`,
+              message: `series[${i}] ("${s.label}") data length (${s.data.length}) does not match labels (${val.labels.length})`,
             });
           }
         });
@@ -349,10 +349,10 @@ const components = {
   },
   HtmlEmbed: {
     description:
-      '완제품 html 문서를 spec 안에 삽입한다. 컴포넌트로 표현 불가능한 커스텀 마크업·인터랙션 구간에만 사용한다. sandboxed iframe(srcdoc)으로 렌더링되며 부모 문서의 tailwind 토큰은 상속되지 않는다 — html 내부에서 스타일을 자체 정의해야 한다.',
+      'Embeds a finished html document inside the spec. Use only for custom markup/interaction sections that components cannot express. Rendered in a sandboxed iframe (srcdoc); the parent document tailwind tokens are not inherited — define styles inside the html itself.',
     props: z
       .object({
-        html: z.string().describe('완성된 html 문서 문자열 (<!doctype html> 포함 권장)'),
+        html: z.string().describe('finished html document string (including <!doctype html> is recommended)'),
         height: z
           .number()
           .int()
@@ -360,9 +360,9 @@ const components = {
           .max(2000)
           .optional()
           .describe(
-            'iframe 높이(px). 생략하면 iframe 내 문서 높이를 postMessage로 자동 조정한다(기본 400)'
+            'iframe height (px). When omitted, the inner document height is auto-adjusted via postMessage (default 400)'
           ),
-        title: z.string().optional().describe('접근성용 프레임 제목'),
+        title: z.string().optional().describe('frame title for accessibility'),
         caption: z.string().optional(),
       })
       .strict(),
