@@ -59,6 +59,12 @@ cp -R "$(npm root -g)/artifact-renderer/skills/"* "$SKILLS_DIR/"
 After copying, restart your agent (or reload skills). Then just ask the agent: *"make an artifact about X"*.
 To enable online publishing, ask the agent: *"set up artifact publishing"* (runs `publish-init`).
 
+**Hermes Agent**: install the Hermes-adapted skill directly from this repo — it renders artifacts inline in the Hermes chat via the `::preview` directive:
+
+```bash
+hermes skills install deokgoo/artifact-renderer/hermes/artifact
+```
+
 ### 3. Build a page manually (no agent needed)
 
 Save a minimal spec as `spec.json`:
