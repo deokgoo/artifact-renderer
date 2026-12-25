@@ -1,7 +1,7 @@
 ---
-name: artifact
+name: artifact-renderer
 description: Render validated JSON specs as inline HTML artifacts.
-version: 1.0.0
+version: 1.0.1
 author: deokgoo (github.com/deokgoo)
 license: MIT
 metadata:
@@ -11,7 +11,7 @@ metadata:
     requires_toolsets: [terminal]
 ---
 
-# Artifact Skill
+# Artifact Renderer Skill
 
 Build small visual artifacts — dashboards, reports, tables, charts, demos — that render
 inline in the Hermes chat. You write a declarative JSON spec against a fixed 19-component
@@ -56,6 +56,10 @@ Then emit the preview directive as its own paragraph in your reply:
 ::preview{file="artifacts/{slug}/index.html"}
 ```
 
+That renders the artifact inline in the chat. When the user wants the full page instead
+of an inline widget, open it in the side pane with the `desktop_preview` tool:
+`desktop_preview(action="open", url="artifacts/{slug}/index.html")`.
+
 ## Quick Reference
 
 | Need | Component |
@@ -85,9 +89,11 @@ Full props for all 19 components: `references/spec-format.md`.
    the failing path and a hint — fix the spec and rebuild; do not bypass validation by
    writing raw HTML instead.
 4. **Show it**: emit `::preview{file="artifacts/{slug}/index.html"}` as a standalone
-   paragraph, with one or two sentences of summary before it. On surfaces that cannot
-   render previews (Telegram, CLI), the directive degrades to a card or text — there,
-   summarize the key numbers in text and give the file path.
+   paragraph, with one or two sentences of summary before it. Inline is the default;
+   if the user asks for the full page, open the side pane instead with
+   `desktop_preview(action="open", url="artifacts/{slug}/index.html")`. On surfaces
+   that cannot render previews (Telegram, CLI), the directive degrades to a card or
+   text — there, summarize the key numbers in text and give the file path.
 5. **Iterate**: on every edit, copy `spec.json` to `artifacts/{slug}/versions/v{N}.json`
    first, then edit and rebuild. If only the HTML is at hand, recover the spec with
    `artifact-build --extract-spec artifacts/{slug}/index.html --out artifacts/{slug}/spec.json`.
