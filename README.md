@@ -65,6 +65,10 @@ To enable online publishing, ask the agent: *"set up artifact publishing"* (runs
 hermes skills install deokgoo/artifact-renderer/hermes/artifact
 ```
 
+Updating an earlier install? The hub lock can pin the old revision and block the
+reinstall — add `--force` to refresh it:
+`hermes skills install deokgoo/artifact-renderer/hermes/artifact --force`
+
 ### 3. Build a page manually (no agent needed)
 
 Save a minimal spec as `spec.json`:
