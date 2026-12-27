@@ -116,6 +116,7 @@ const spec = {
         'stackH', 'button', 'buttonDisabled', 'linkButton', 'table',
         'input', 'inputTyped', 'textarea', 'select', 'checkOn', 'checkOff',
         'badge', 'stat', 'alert', 'progress', 'divider', 'image', 'embed', 'embedH',
+        'codeDiff', 'codePlain', 'checklist', 'decision',
       ],
     },
     card: { type: 'Card', props: { title: '제목', subtitle: '부제' }, children: ['textDefault'] },
@@ -148,6 +149,36 @@ const spec = {
     image: { type: 'Image', props: { src: 'https://example.com/i.png', alt: '그림', caption: '캡션' } },
     embed: { type: 'HtmlEmbed', props: { html: '<p>내장</p>', title: '임베드' } },
     embedH: { type: 'HtmlEmbed', props: { html: '<p>고정</p>', height: 250 } },
+    codeDiff: {
+      type: 'Code',
+      props: { title: 'a.ts', language: 'diff', diff: true, lineNumbers: true, code: '@@ -1 +1 @@\n-old\n+new\n\n ctx' },
+    },
+    codePlain: { type: 'Code', props: { code: 'const x = 1;' } },
+    checklist: {
+      type: 'Checklist',
+      props: {
+        title: '상태',
+        items: [
+          { text: '완료', state: 'done' },
+          { text: '진행', state: 'doing', note: '메모' },
+          { text: '대기', state: 'todo' },
+          { text: '막힘', state: 'blocked' },
+          { text: '접음', state: 'dropped' },
+        ],
+      },
+    },
+    decision: {
+      type: 'Decision',
+      props: {
+        question: '어느 쪽?',
+        options: [
+          { label: 'A안', pros: ['빠름'], cons: ['위험'], chosen: true },
+          { label: 'B안' },
+        ],
+        decision: 'A안 채택',
+        rationale: '근거',
+      },
+    },
   },
 };
 

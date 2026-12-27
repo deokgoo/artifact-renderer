@@ -886,3 +886,55 @@ test('순수 정적 spec: warnings=0', () => {
   assert.equal(j.warnings, 0, `warnings가 0이 아님: ${r.err}`);
   assert.ok(r.err.includes('verdict: mode=static warnings=0'), `stderr: ${r.err}`);
 });
+// ── 보고서 컴포넌트 정적 렌더 ─────────────────────────────────────────────
+test('Code diff: +/-/@@ 줄 색상, +++/---는 제외, 이스케이프', () => {
+  const spec = normalizedSpec(
+    {
+      c: el('Code', {
+        title: 'a.ts',
+        language: 'diff',
+        diff: true,
+        lineNumbers: true,
+        code: '@@ -1 +1 @@\n-<b>old</b>\n+new\n--- a/a.ts\n+++ b/a.ts',
+      }),
+    },
+    'c'
+  );
+  const html = outHtml(build(spec));
+  assert.ok(html.includes('bg-[#fef2f2]'), '삭제 줄 색상 없음');
+  assert.ok(html.includes('bg-[#f0fdf4]'), '추가 줄 색상 없음');
+  assert.ok(html.includes('bg-[#eff6ff]'), 'hunk 줄 색상 없음');
+  assert.ok(html.includes('&lt;b&gt;old&lt;/b&gt;'), '코드 이스케이프 안 됨');
+  assert.ok(!html.includes('<b>old</b>'), '원본 태그가 그대로 출력됨');
+});
+
+test('Checklist/Decision: 상태 글리프와 Chosen 표시', () => {
+  const spec = normalizedSpec(
+    {
+      r: el('Stack', {}, ['k', 'd']),
+      k: el('Checklist', {
+        title: '상태',
+        items: [
+          { text: '완료 항목', state: 'done' },
+          { text: '막힌 항목', state: 'blocked', note: '대기 중' },
+          { text: '접은 항목', state: 'dropped' },
+        ],
+      }),
+      d: el('Decision', {
+        question: '어느 쪽?',
+        options: [
+          { label: 'A안', pros: ['빠름'], chosen: true },
+          { label: 'B안', cons: ['느림'] },
+        ],
+        decision: 'A안 채택',
+      }),
+    },
+    'r'
+  );
+  const r = build(spec);
+  const html = outHtml(r);
+  assert.equal(outJson(r).warnings, 0, `stderr: ${r.err}`);
+  for (const needle of ['✓', '✕', 'line-through', 'Chosen', 'A안 채택', 'sr-only']) {
+    assert.ok(html.includes(needle), `${needle} 없음`);
+  }
+});

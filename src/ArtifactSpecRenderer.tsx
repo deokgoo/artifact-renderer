@@ -635,6 +635,132 @@ const rawComponents: Record<string, (ctx: any) => ReactNode> = {
       </div>
     ),
 
+
+    // 보고서 컴포넌트 — staticRenderer.ts 동명 렌더와 동일 마크업(패리티 고정)
+    Code: ({ props }) => {
+      const code = props.code == null ? '' : String(props.code);
+      const title = typeof props.title === 'string' ? props.title : '';
+      const language = typeof props.language === 'string' ? props.language : '';
+      const lines = code.replace(/\n$/, '').split('\n');
+      const diffClass = (line: string): string => {
+        if (!props.diff) return '';
+        if (line.startsWith('+') && !line.startsWith('+++'))
+          return 'bg-[#f0fdf4] text-[#166534] dark:bg-[#14352a] dark:text-[#86efac]';
+        if (line.startsWith('-') && !line.startsWith('---'))
+          return 'bg-[#fef2f2] text-[#991b1b] dark:bg-[#3b1e1e] dark:text-[#fca5a5]';
+        if (line.startsWith('@@'))
+          return 'bg-[#eff6ff] text-[#2563eb] dark:bg-[#1e3a5f] dark:text-[#60a5fa]';
+        return '';
+      };
+      return (
+        <figure className={`w-full overflow-hidden rounded-xl border ${C.border}`}>
+          {(title || language) && (
+            <figcaption className={`flex items-center justify-between border-b px-3 py-2 text-xs ${C.border} ${C.surface} ${C.muted}`}>
+              <span className="font-medium">{title}</span>
+              <span>{language}</span>
+            </figcaption>
+          )}
+          <pre className={`overflow-x-auto bg-[#f3f4f6] py-3 font-mono text-[13px] leading-relaxed dark:bg-[#2d3139] ${C.text}`}>
+            <code>
+              {lines.map((line: string, i: number) => (
+                <span key={i} className={`block px-3 ${diffClass(line)}`}>
+                  {props.lineNumbers && (
+                    <span className={`mr-3 inline-block w-8 select-none text-right ${C.muted}`}>{i + 1}</span>
+                  )}
+                  <span>{line || '\u00a0'}</span>
+                </span>
+              ))}
+            </code>
+          </pre>
+        </figure>
+      );
+    },
+
+    Checklist: ({ props }) => {
+      const glyphs: Record<string, { glyph: string; cls: string }> = {
+        done: { glyph: '✓', cls: 'text-[#16a34a] dark:text-[#4ade80]' },
+        doing: { glyph: '◐', cls: C.accent },
+        todo: { glyph: '○', cls: C.muted },
+        blocked: { glyph: '✕', cls: 'text-[#dc2626] dark:text-[#f87171]' },
+        dropped: { glyph: '–', cls: C.muted },
+      };
+      const items = Array.isArray(props.items) ? props.items : [];
+      return (
+        <div className="w-full">
+          {props.title && <h3 className={`mb-2 text-base font-semibold ${C.text}`}>{props.title}</h3>}
+          <ul className="flex flex-col gap-1.5">
+            {items.map((item: any, i: number) => {
+              const state = typeof item.state === 'string' ? item.state : 'todo';
+              const g = glyphs[state] ?? glyphs.todo;
+              const textCls =
+                state === 'dropped' ? `line-through ${C.muted}` : state === 'done' ? C.muted : C.text;
+              return (
+                <li key={i} className="flex items-start gap-2 text-sm">
+                  <span aria-hidden="true" className={`w-4 shrink-0 text-center ${g.cls}`}>{g.glyph}</span>
+                  <span className="sr-only">{`${state}: `}</span>
+                  <div className="flex-1">
+                    <span className={textCls}>{item.text}</span>
+                    {item.note && <div className={`text-xs ${C.muted}`}>{item.note}</div>}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      );
+    },
+
+    Decision: ({ props }) => {
+      const options = Array.isArray(props.options) ? props.options : [];
+      const renderList = (entries: unknown, mark: string, markCls: string) => {
+        const list = Array.isArray(entries) ? entries : [];
+        if (!list.length) return null;
+        return (
+          <ul className="mt-2 flex flex-col gap-1 text-sm">
+            {list.map((entry: unknown, i: number) => (
+              <li key={i} className="flex gap-1.5">
+                <span className={markCls}>{mark}</span>
+                <span className={C.text}>{String(entry)}</span>
+              </li>
+            ))}
+          </ul>
+        );
+      };
+      return (
+        <div className={`w-full rounded-xl border p-4 ${C.border} ${C.surface}`}>
+          <h3 className={`text-base font-semibold ${C.text}`}>{props.question}</h3>
+          <div className="mt-3 flex flex-wrap gap-3">
+            {options.map((option: any, i: number) => (
+              <div
+                key={i}
+                className={`min-w-[180px] flex-1 rounded-lg border p-3 ${
+                  option.chosen
+                    ? 'border-[#2563eb] bg-[#eff6ff] dark:border-[#3b82f6] dark:bg-[#17253d]'
+                    : `${C.border} bg-white dark:bg-[#1a1d24]`
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className={`text-sm font-semibold ${C.text}`}>{option.label}</span>
+                  {option.chosen && (
+                    <span className="rounded-full bg-[#2563eb] px-2 py-0.5 text-xs font-medium text-white dark:bg-[#3b82f6]">Chosen</span>
+                  )}
+                </div>
+                {renderList(option.pros, '+', 'text-[#16a34a] dark:text-[#4ade80]')}
+                {renderList(option.cons, '−', 'text-[#dc2626] dark:text-[#f87171]')}
+              </div>
+            ))}
+          </div>
+          {props.decision && (
+            <p className={`mt-3 text-sm ${C.text}`}>
+              <span className="font-semibold">{'Decision: '}</span>
+              {props.decision}
+            </p>
+          )}
+          {props.rationale && <p className={`mt-1 text-sm ${C.muted}`}>{props.rationale}</p>}
+        </div>
+      );
+    },
+
     Mermaid: ({ props }) => <MermaidDiagram chart={props.chart} caption={props.caption} />,
 
     Chart: ({ props }) => (

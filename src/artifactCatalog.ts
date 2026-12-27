@@ -104,7 +104,7 @@ const safeHref = z.string().refine(
 /**
  * 아티팩트 spec 카탈로그 — json-render 커스텀 카탈로그.
  *
- * 19개 컴포넌트 세트. tailwind 유틸리티 클래스 기반이므로 소비 프로젝트의
+ * 22개 컴포넌트 세트. tailwind 유틸리티 클래스 기반이므로 소비 프로젝트의
  * tailwind content 설정에 이 패키지를 포함시켜야 한다.
  * 컴포넌트 구현: src/ArtifactSpecRenderer.tsx
  *
@@ -298,6 +298,74 @@ const components = {
             });
           }
         });
+      }),
+  },
+  Code: {
+    description:
+      'Code block with optional title/language header. Set diff: true to colour +/- lines (unified diff). No syntax highlighting — line-level diff colouring only, so static output stays small.',
+    props: z
+      .object({
+        code: z.string().describe('code or unified diff text (line breaks preserved)'),
+        language: z.string().optional().describe('language label shown in the header (display only)'),
+        title: z.string().optional().describe('header title, e.g. a file path'),
+        diff: z.boolean().default(false).describe('colour added/removed/hunk lines'),
+        lineNumbers: z.boolean().default(false),
+      })
+      .strict(),
+  },
+  Checklist: {
+    description:
+      'Status checklist for reports: one line per item with a state glyph (done/doing/todo/blocked/dropped).',
+    props: z
+      .object({
+        title: z.string().optional(),
+        items: z
+          .array(
+            z
+              .object({
+                text: z.string(),
+                state: z.enum(['done', 'doing', 'todo', 'blocked', 'dropped']).default('todo'),
+                note: z.string().optional(),
+              })
+              .strict()
+          )
+          .min(1)
+          .max(20),
+      })
+      .strict(),
+  },
+  Decision: {
+    description:
+      'Decision record: a question, 2-4 options with pros/cons, and the chosen option. Mark at most one option chosen: true.',
+    props: z
+      .object({
+        question: z.string(),
+        options: z
+          .array(
+            z
+              .object({
+                label: z.string(),
+                pros: z.array(z.string()).max(6).optional(),
+                cons: z.array(z.string()).max(6).optional(),
+                chosen: z.boolean().default(false),
+              })
+              .strict()
+          )
+          .min(2)
+          .max(4),
+        decision: z.string().optional().describe('the decision in one line'),
+        rationale: z.string().optional(),
+      })
+      .strict()
+      .superRefine((val, ctx) => {
+        const chosen = val.options.filter((o) => o.chosen).length;
+        if (chosen > 1) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['options'],
+            message: `at most one option can be chosen (got ${chosen})`,
+          });
+        }
       }),
   },
   Mermaid: {
