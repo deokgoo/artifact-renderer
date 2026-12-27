@@ -14,7 +14,7 @@ metadata:
 # Artifact Renderer Skill
 
 Build small visual artifacts — dashboards, reports, tables, charts, demos — that render
-inline in the Hermes chat. You write a declarative JSON spec against a fixed 19-component
+inline in the Hermes chat. You write a declarative JSON spec against a fixed 22-component
 catalog; the `artifact-build` CLI validates it against the catalog schema and renders a
 single self-contained static HTML file (typically ~18KB, spec embedded). The spec is the
 source of truth: to change an artifact, edit the spec and rebuild, never hand-edit the HTML.
@@ -69,11 +69,16 @@ of an inline widget, open it in the side pane with the `desktop_preview` tool:
 | Trend / comparison | `Chart` (bar, line, area) |
 | Flow / sequence diagram | `Mermaid` |
 | Callout / warning | `Alert`, `Badge` |
+| Code / diff | `Code` (`diff: true` for unified diffs) |
+| Status list | `Checklist` |
+| Decision / trade-offs | `Decision` |
 | Progress | `ProgressBar` |
 | Layout | `Stack`, `Card`, `Divider` |
 | Custom markup the catalog cannot express | `HtmlEmbed` (last resort) |
 
-Full props for all 19 components: `references/spec-format.md`.
+Full props for all 22 components: `references/spec-format.md`.
+When a prop is unclear, run `artifact-build contract <ComponentName>` — it prints
+the installed version's contract as JSON Schema, derived from the catalog.
 
 ## Procedure
 

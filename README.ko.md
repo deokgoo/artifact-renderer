@@ -71,7 +71,7 @@ cp -R "$(npm root -g)/artifact-renderer/skills/"* "$SKILLS_DIR/"
     "title": { "type": "Text", "props": { "content": "Hello, artifact", "variant": "h1" } },
     "intro": { "type": "Text", "props": { "content": "A declarative JSON spec, rendered to a single static HTML file.", "variant": "body" } },
     "card": { "type": "Card", "props": { "title": "At a glance" }, "children": ["stat", "badge"] },
-    "stat": { "type": "Stat", "props": { "label": "Components", "value": "19" } },
+    "stat": { "type": "Stat", "props": { "label": "Components", "value": "22" } },
     "badge": { "type": "Badge", "props": { "label": "static by default", "tone": "success" } }
   }
 }
@@ -139,7 +139,7 @@ content: [
 
 props는 export된 `artifactCatalog`에 zod 스키마로 정의되어 있으므로, LLM이 생성한 spec을 렌더링 전에 검증할 수 있습니다.
 
-## 컴포넌트 카탈로그 (19종)
+## 컴포넌트 카탈로그 (22종)
 
 | 컴포넌트 | 용도 |
 |---|---|
@@ -156,6 +156,9 @@ props는 export된 `artifactCatalog`에 zod 스키마로 정의되어 있으므�
 | Image | 이미지 + 캡션 |
 | LinkButton | 외부 링크 버튼 |
 | DataTable | 테이블 (columns + string[][]) |
+| Code | 코드 블록, diff 줄 색상(`diff: true`)·줄 번호 선택 |
+| Checklist | 상태 체크리스트 (done/doing/todo/blocked/dropped) |
+| Decision | 결정 기록: 질문, 장단점 있는 선택지, 채택안 표시 |
 | Mermaid | 다이어그램 (필요 시 CDN 로드) |
 | Chart | 라인/바/도넛 차트 (정적 모드는 빌드 시점 SVG, --bundle 모드는 chart.js 지연 로드) |
 | HtmlEmbed | 샌드박스 iframe에 원시 HTML |
@@ -210,7 +213,7 @@ src/
   cli.ts             # artifact-build CLI
   cliEntry.tsx       # 렌더러 번들 진입점 (CLI에 사전 번들됨, --bundle 모드)
   ArtifactSpecRenderer.tsx
-  artifactCatalog.ts # 19개 컴포넌트의 zod 스키마
+  artifactCatalog.ts # 22개 컴포넌트의 zod 스키마
   staticRenderer.ts  # 빌드 시점 정적 HTML 렌더러 (기본 모드)
   staticChart.ts     # 빌드 시점 Chart → SVG 렌더링
 dist/                # 빌드 출력물 (npm에 게시)

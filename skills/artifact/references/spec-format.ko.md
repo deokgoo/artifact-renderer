@@ -33,7 +33,11 @@ duck-blog는 이 패키지를 의존성으로 사용한다.
 - built-in `setState` 액션 params는 `statePath` / `value` 를 사용한다.
 - 바인딩 대상 컴포넌트: TextInput(`value`), Textarea(`value`), Select(`value`), Checkbox(`checked`).
 
-## 3. 카탈로그 — 19개 컴포넌트 props 스키마
+## 3. 카탈로그 — 22개 컴포넌트 props 스키마
+
+> 아래 표는 요약이다. 설치된 버전과 일치하는 권위 있는 계약은
+> `artifact-build contract [ComponentName]`(카탈로그에서 파생한 JSON Schema)이다 —
+> props가 불명확하면 추측하지 말고 실행해서 확인할 것.
 
 | 컴포넌트 | props | 비고 |
 |---|---|---|
@@ -53,6 +57,9 @@ duck-blog는 이 패키지를 의존성으로 사용한다.
 | Image | src(필수), alt, caption? | |
 | LinkButton | href(필수), label(필수), variant(primary/secondary/ghost) | |
 | DataTable | columns(string[]), rows(**string[][]**) | ⚠️ 함 1 |
+| Code | code(필수), title?, language?, diff?, lineNumbers? | diff는 +/-/@@ 줄 색상. 구문 강조 없음 |
+| Checklist | title?, items({text, state(done/doing/todo/blocked/dropped), note?}[], 1–20) | 보고서 상태 목록 |
+| Decision | question(필수), options({label, pros?, cons?, chosen?}[], 2–4), decision?, rationale? | chosen은 최대 1개 |
 | Mermaid | chart(머메이드 소스), caption? | ⚠️ 함 2. CDN에서 로드 — 이 컴포넌트를 쓰는 아티팩트만 네트워크 필요 |
 | Chart | type(line/bar/doughnut), labels(string[]), series({label,data,color?}[]), horizontal?, colorByValue?, cutout?, ySuffix?, height?, caption? | 정적 모드에서는 빌드 시점 SVG로 렌더링(네트워크 불필요), --bundle 모드에서는 chart.js 지연 로드. colorByValue: 단일 막대 시리즈에 값 부호별 초록/빨강. doughnut: 단일 시리즈, labels=섹션, cutout=중앙 구멍(기본 "62%") |
 | HtmlEmbed | html(필수, 완성 html 문서), height?(100–2000), title?, caption? | sandboxed iframe(srcdoc, allow-scripts만). 부모 tailwind 토큰 미상속 — html 내부에서 스타일 자체 정의. height 생략 시 postMessage 자동 조정. ⚠️ 함 6 |

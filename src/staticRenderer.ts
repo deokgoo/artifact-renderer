@@ -333,6 +333,12 @@ export class StaticRenderer {
         return this.renderLinkButton(elementKey, props, element.on);
       case 'DataTable':
         return this.renderDataTable(props);
+      case 'Code':
+        return this.renderCode(props);
+      case 'Checklist':
+        return this.renderChecklist(props);
+      case 'Decision':
+        return this.renderDecision(props);
       case 'Chart':
         return this.renderChart(elementKey, props);
       case 'Mermaid':
@@ -620,6 +626,147 @@ export class StaticRenderer {
     const label = props.label == null ? '' : String(props.label);
     return (
       `<a href="${escapeAttr(href)}" target="_blank" rel="noopener noreferrer" class="${cls('inline-block rounded px-4 py-2 text-sm font-medium transition-colors', variants[props.variant as string] ?? variants.secondary)}">${escapeHtml(label)}</a>`
+    );
+  }
+
+
+  // ── 보고서 컴포넌트(Code/Checklist/Decision) ─────────────────────────────
+  // ArtifactSpecRenderer.tsx의 동명 컴포넌트와 동일 마크업(패리티 테스트 고정).
+
+  private renderCode(props: Record<string, unknown>): string {
+    const code = props.code == null ? '' : String(props.code);
+    const title = typeof props.title === 'string' ? props.title : '';
+    const language = typeof props.language === 'string' ? props.language : '';
+    const diff = Boolean(props.diff);
+    const lineNumbers = Boolean(props.lineNumbers);
+    const header =
+      title || language
+        ? `<figcaption class="${cls('flex items-center justify-between border-b px-3 py-2 text-xs', C.border, C.surface, C.muted)}">` +
+          `<span class="font-medium">${escapeHtml(title)}</span><span>${escapeHtml(language)}</span></figcaption>`
+        : '';
+    // 끝 개행 하나는 마지막 빈 줄로 세지 않는다.
+    const lines = code.replace(/\n$/, '').split('\n');
+    const lineHtml = lines
+      .map((line, i) => {
+        let diffClass = '';
+        if (diff) {
+          if (line.startsWith('+') && !line.startsWith('+++'))
+            diffClass = 'bg-[#f0fdf4] text-[#166534] dark:bg-[#14352a] dark:text-[#86efac]';
+          else if (line.startsWith('-') && !line.startsWith('---'))
+            diffClass = 'bg-[#fef2f2] text-[#991b1b] dark:bg-[#3b1e1e] dark:text-[#fca5a5]';
+          else if (line.startsWith('@@'))
+            diffClass = 'bg-[#eff6ff] text-[#2563eb] dark:bg-[#1e3a5f] dark:text-[#60a5fa]';
+        }
+        const num = lineNumbers
+          ? `<span class="${cls('mr-3 inline-block w-8 select-none text-right', C.muted)}">${i + 1}</span>`
+          : '';
+        return `<span class="${cls('block px-3', diffClass)}">${num}<span>${escapeHtml(line || '\u00a0')}</span></span>`;
+      })
+      .join('');
+    return (
+      `<figure class="${cls('w-full overflow-hidden rounded-xl border', C.border)}">` +
+      header +
+      `<pre class="${cls('overflow-x-auto bg-[#f3f4f6] py-3 font-mono text-[13px] leading-relaxed dark:bg-[#2d3139]', C.text)}"><code>${lineHtml}</code></pre>` +
+      `</figure>`
+    );
+  }
+
+  private renderChecklist(props: Record<string, unknown>): string {
+    const title = typeof props.title === 'string' && props.title ? props.title : '';
+    const items = Array.isArray(props.items)
+      ? (props.items as Array<Record<string, unknown>>)
+      : [];
+    const glyphs: Record<string, { glyph: string; cls: string }> = {
+      done: { glyph: '✓', cls: 'text-[#16a34a] dark:text-[#4ade80]' },
+      doing: { glyph: '◐', cls: C.accent },
+      todo: { glyph: '○', cls: C.muted },
+      blocked: { glyph: '✕', cls: 'text-[#dc2626] dark:text-[#f87171]' },
+      dropped: { glyph: '–', cls: C.muted },
+    };
+    const titleHtml = title
+      ? `<h3 class="${cls('mb-2 text-base font-semibold', C.text)}">${escapeHtml(title)}</h3>`
+      : '';
+    const itemsHtml = items
+      .map((item) => {
+        const state = typeof item.state === 'string' ? item.state : 'todo';
+        const g = glyphs[state] ?? glyphs.todo;
+        const text = item.text == null ? '' : String(item.text);
+        const note =
+          typeof item.note === 'string' && item.note
+            ? `<div class="${cls('text-xs', C.muted)}">${escapeHtml(item.note)}</div>`
+            : '';
+        const textCls =
+          state === 'dropped'
+            ? cls('line-through', C.muted)
+            : state === 'done'
+              ? C.muted
+              : C.text;
+        return (
+          `<li class="flex items-start gap-2 text-sm">` +
+          `<span aria-hidden="true" class="${cls('w-4 shrink-0 text-center', g.cls)}">${g.glyph}</span>` +
+          `<span class="sr-only">${escapeHtml(state)}: </span>` +
+          `<div class="flex-1"><span class="${textCls}">${escapeHtml(text)}</span>${note}</div>` +
+          `</li>`
+        );
+      })
+      .join('');
+    return `<div class="w-full">${titleHtml}<ul class="flex flex-col gap-1.5">${itemsHtml}</ul></div>`;
+  }
+
+  private renderDecision(props: Record<string, unknown>): string {
+    const question = props.question == null ? '' : String(props.question);
+    const options = Array.isArray(props.options)
+      ? (props.options as Array<Record<string, unknown>>)
+      : [];
+    const listHtml = (raw: unknown, mark: string, markCls: string): string => {
+      const entries = Array.isArray(raw) ? raw : [];
+      if (!entries.length) return '';
+      const lis = entries
+        .map(
+          (entry) =>
+            `<li class="flex gap-1.5"><span class="${markCls}">${mark}</span>` +
+            `<span class="${C.text}">${escapeHtml(String(entry))}</span></li>`
+        )
+        .join('');
+      return `<ul class="mt-2 flex flex-col gap-1 text-sm">${lis}</ul>`;
+    };
+    const optionsHtml = options
+      .map((option) => {
+        const chosen = Boolean(option.chosen);
+        const label = option.label == null ? '' : String(option.label);
+        const chosenBadge = chosen
+          ? `<span class="rounded-full bg-[#2563eb] px-2 py-0.5 text-xs font-medium text-white dark:bg-[#3b82f6]">Chosen</span>`
+          : '';
+        return (
+          `<div class="${cls(
+            'min-w-[180px] flex-1 rounded-lg border p-3',
+            chosen
+              ? 'border-[#2563eb] bg-[#eff6ff] dark:border-[#3b82f6] dark:bg-[#17253d]'
+              : cls(C.border, 'bg-white dark:bg-[#1a1d24]')
+          )}">` +
+          `<div class="flex items-center justify-between gap-2">` +
+          `<span class="${cls('text-sm font-semibold', C.text)}">${escapeHtml(label)}</span>${chosenBadge}</div>` +
+          listHtml(option.pros, '+', 'text-[#16a34a] dark:text-[#4ade80]') +
+          listHtml(option.cons, '−', 'text-[#dc2626] dark:text-[#f87171]') +
+          `</div>`
+        );
+      })
+      .join('');
+    const decision =
+      typeof props.decision === 'string' && props.decision
+        ? `<p class="${cls('mt-3 text-sm', C.text)}"><span class="font-semibold">Decision: </span>${escapeHtml(props.decision)}</p>`
+        : '';
+    const rationale =
+      typeof props.rationale === 'string' && props.rationale
+        ? `<p class="${cls('mt-1 text-sm', C.muted)}">${escapeHtml(props.rationale)}</p>`
+        : '';
+    return (
+      `<div class="${cls('w-full rounded-xl border p-4', C.border, C.surface)}">` +
+      `<h3 class="${cls('text-base font-semibold', C.text)}">${escapeHtml(question)}</h3>` +
+      `<div class="mt-3 flex flex-wrap gap-3">${optionsHtml}</div>` +
+      decision +
+      rationale +
+      `</div>`
     );
   }
 
