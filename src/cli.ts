@@ -6,6 +6,7 @@ import { fileURLToPath } from 'url';
 import { validateSpec, formatSpecIssues } from '@json-render/core';
 import { artifactCatalog, bindableFields } from './artifactCatalog';
 import { StaticRenderer, type StaticSpec } from './staticRenderer';
+import { componentContracts } from './contract';
 
 /**
  * artifact-build — build a spec artifact into a single static html file.
@@ -26,6 +27,7 @@ import { StaticRenderer, type StaticSpec } from './staticRenderer';
  * package install is enough to run from any directory (zero-dependency baseline).
  *
  * Usage:
+ *   artifact-build contract [ComponentName]   # print the component contract (JSON)
  *   artifact-build --spec <spec.json> [--out <html-file>] [--validate] [--bundle] [--verbose]
  *   artifact-build --dir ~/artifacts/{slug}   # reads spec.json
  *   artifact-build --extract-spec <html-file> [--out <spec.json>]   # extract spec from html
@@ -74,6 +76,45 @@ function fail(message: string, hint?: string): never {
   console.error(`Error: ${message}`);
   if (hint) console.error(`Hint: ${hint}`);
   process.exit(1);
+}
+
+
+// ── contract 서브커맨드: 카탈로그에서 파생한 컴포넌트 계약 출력 ──────────
+// 에이전트가 스킬 문서 복사본 대신 설치된 버전의 계약을 직접 읽는다.
+//   artifact-build contract            → 전체 카탈로그
+//   artifact-build contract <Name>     → 단일 컴포넌트
+if (process.argv[2] === 'contract') {
+  const rest = process.argv.slice(3);
+  if (rest.length > 1 || (rest[0] !== undefined && rest[0].startsWith('-'))) {
+    fail(
+      'contract takes at most one component name.',
+      'Usage: artifact-build contract [ComponentName]'
+    );
+  }
+  const contracts = componentContracts();
+  if (rest[0] === undefined) {
+    console.log(
+      JSON.stringify(
+        {
+          version: readRendererVersion(),
+          componentCount: contracts.length,
+          components: contracts,
+        },
+        null,
+        2
+      )
+    );
+  } else {
+    const found = contracts.find((c) => c.name === rest[0]);
+    if (!found) {
+      fail(
+        `unknown component "${rest[0]}".`,
+        `Available: ${contracts.map((c) => c.name).join(', ')}`
+      );
+    }
+    console.log(JSON.stringify(found, null, 2));
+  }
+  process.exit(0);
 }
 
 // ── 인자 파서 ────────────────────────────────────────────────────────────
@@ -198,6 +239,9 @@ if (args.help || args.h) {
   console.log(`artifact-build — build a spec artifact into static html.
 
 Usage:
+  artifact-build contract [ComponentName]   # print the component contract (JSON,
+                                            # derived from the catalog — the single
+                                            # source of truth for props/slots)
   artifact-build --spec <spec.json> [--out <html-file>] [--validate] [--bundle] [--verbose]
   artifact-build --dir ~/artifacts/{slug}   # reads spec.json
   artifact-build --extract-spec <html-file> [--out <spec.json>]   # extract spec from html
@@ -722,6 +766,67 @@ if (!schemaResult.success) {
   );
 }
 
+
+// ── 편집 가드레일: 텍스트 길이 권장 상한 (경고만 — 빌드는 계속) ─────────
+// 에이전트가 제목/라벨을 길게 늘어놓는 것을 막는 소프트 제한이다.
+// 기존 spec이 깨지지 않게 오류가 아닌 경고로 시작한다.
+const LENGTH_GUIDELINES: Record<string, Array<[string, number]>> = {
+  Card: [['title', 80], ['subtitle', 160]],
+  Button: [['label', 40]],
+  LinkButton: [['label', 40]],
+  Badge: [['label', 40]],
+  Stat: [['label', 40], ['value', 24], ['hint', 80]],
+  Alert: [['title', 80], ['message', 400]],
+  Image: [['caption', 160]],
+  Mermaid: [['caption', 160]],
+  Chart: [['caption', 160]],
+  Code: [['title', 80]],
+  Checklist: [['title', 80]],
+  Decision: [['question', 160], ['decision', 160], ['rationale', 400]],
+};
+const editorialWarnings: string[] = [];
+{
+  const check = (at: string, value: unknown, max: number) => {
+    if (typeof value === 'string' && value.length > max) {
+      editorialWarnings.push(
+        `${at} is ${value.length} chars (recommended ≤ ${max}) — consider shortening.`
+      );
+    }
+  };
+  check('title (spec)', normalized.title, 80);
+  for (const [key, el] of Object.entries(normalized.elements ?? {})) {
+    const type = String(el.type);
+    const props = isPlainObject(el.props) ? el.props : {};
+    for (const [field, max] of LENGTH_GUIDELINES[type] ?? []) {
+      check(`"${key}" (${type}) props.${field}`, props[field], max);
+    }
+    if (type === 'Text') {
+      const variant = typeof props.variant === 'string' ? props.variant : 'body';
+      const max = variant.startsWith('h') ? 80 : variant === 'body' ? 600 : 200;
+      check(`"${key}" (Text) props.content`, props.content, max);
+    }
+    if (type === 'Checklist' && Array.isArray(props.items)) {
+      props.items.forEach((item, i) => {
+        if (!isPlainObject(item)) return;
+        check(`"${key}" (Checklist) props.items[${i}].text`, item.text, 140);
+        check(`"${key}" (Checklist) props.items[${i}].note`, item.note, 140);
+      });
+    }
+    if (type === 'Decision' && Array.isArray(props.options)) {
+      props.options.forEach((option, i) => {
+        if (!isPlainObject(option)) return;
+        check(`"${key}" (Decision) props.options[${i}].label`, option.label, 60);
+        for (const field of ['pros', 'cons'] as const) {
+          if (!Array.isArray(option[field])) continue;
+          (option[field] as unknown[]).forEach((entry, j) =>
+            check(`"${key}" (Decision) props.options[${i}].${field}[${j}]`, entry, 140)
+          );
+        }
+      });
+    }
+  }
+}
+
 // ── 추출 모드: 추출한 spec 출력 ──────────────────────────────────────────
 // 전체 재검증을 통과했다. 정규화 spec(임베드 형식과 동일)을 --out 또는
 // stdout으로 출력한다. 출력은 임베드된 spec과 바이트 동일하다 — 왕복 동일성
@@ -770,8 +875,10 @@ if (args.validate) {
       validated: specFile,
       elements: Object.keys(normalized.elements ?? {}).length,
       result: 'ok',
+      warnings: editorialWarnings.length,
     })
   );
+  for (const w of editorialWarnings) console.error(`  warning: ${w}`);
   if (verbose) console.error(JSON.stringify({ timings }, null, 2));
   process.exit(0);
 }
@@ -816,7 +923,7 @@ const specScript = `<script type="application/json" id="artifact-renderer-spec" 
 
 // 정적 렌더 — 기본 모드. 거부되면 빌드 실패 + --bundle 안내 (조용한 폴백 없음).
 let bodyHtml = '';
-let warnings: string[] = [];
+let warnings: string[] = [...editorialWarnings];
 if (!bundleMode) {
   const result = step(
     'static-render',
@@ -828,7 +935,7 @@ if (!bundleMode) {
       'This artifact cannot be rendered statically — use the --bundle flag for interactive mode.'
     );
   }
-  warnings = result.warnings;
+  warnings = [...editorialWarnings, ...result.warnings];
   bodyHtml = result.html;
 }
 

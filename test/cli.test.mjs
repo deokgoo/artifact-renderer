@@ -826,3 +826,96 @@ test('CI에 명시적 build 단계가 없다 (pretest가 build 담당)', () => {
   assert.ok(ci.includes('npx tsc --noEmit'), 'tsc --noEmit 단계 없음');
   assert.ok(ci.includes('npm test'), 'npm test 단계 없음');
 });
+// ── contract 서브커맨드 ───────────────────────────────────────────────────
+test('contract: 전체 카탈로그를 JSON으로 출력한다', () => {
+  const r = run(['contract']);
+  assert.equal(r.code, 0, `stderr: ${r.err}`);
+  const j = JSON.parse(r.out);
+  assert.equal(j.componentCount, j.components.length);
+  const names = j.components.map((c) => c.name);
+  for (const name of ['Stack', 'Code', 'Checklist', 'Decision', 'HtmlEmbed']) {
+    assert.ok(names.includes(name), `${name}이 계약에 없음`);
+  }
+  const code = j.components.find((c) => c.name === 'Code');
+  assert.equal(code.props.type, 'object');
+  assert.ok(code.props.properties.code, 'Code.props.code 스키마 없음');
+  assert.equal(code.props.additionalProperties, false, 'strict 스키마가 계약에 반영 안 됨');
+});
+
+test('contract <Name>: 단일 컴포넌트만 출력한다', () => {
+  const r = run(['contract', 'Checklist']);
+  assert.equal(r.code, 0, `stderr: ${r.err}`);
+  const j = JSON.parse(r.out);
+  assert.equal(j.name, 'Checklist');
+  assert.equal(j.props.properties.items.maxItems, 20);
+});
+
+test('contract <미지 이름>: 실패하고 사용 가능 목록을 보여준다', () => {
+  const r = run(['contract', 'Widget']);
+  assert.notEqual(r.code, 0);
+  assert.ok(r.err.includes('unknown component "Widget"'), `stderr: ${r.err}`);
+  assert.ok(r.err.includes('Checklist'), `stderr: ${r.err}`);
+});
+
+// ── 보고서 컴포넌트 스키마 ────────────────────────────────────────────────
+expectPass('Code/Checklist/Decision 정상 spec 통과', {
+  root: 'r',
+  elements: {
+    r: el('Stack', {}, ['c', 'k', 'd']),
+    c: el('Code', { code: '+a\n-b', diff: true }),
+    k: el('Checklist', { items: [{ text: 'x', state: 'done' }] }),
+    d: el('Decision', {
+      question: 'q?',
+      options: [{ label: 'A', chosen: true }, { label: 'B' }],
+    }),
+  },
+});
+
+expectFail(
+  'Checklist items 상한(20) 초과 거부',
+  {
+    root: 'k',
+    elements: {
+      k: el('Checklist', {
+        items: Array.from({ length: 21 }, (_, i) => ({ text: `item ${i}` })),
+      }),
+    },
+  },
+  'items'
+);
+
+expectFail(
+  'Decision chosen 2개 거부',
+  {
+    root: 'd',
+    elements: {
+      d: el('Decision', {
+        question: 'q?',
+        options: [
+          { label: 'A', chosen: true },
+          { label: 'B', chosen: true },
+        ],
+      }),
+    },
+  },
+  'at most one option can be chosen'
+);
+
+expectFail(
+  'Code 오타 prop 거부 (strict)',
+  { root: 'c', elements: { c: el('Code', { code: 'x', dif: true }) } },
+  'dif'
+);
+
+// ── 편집 가드레일: 길이 경고는 실패가 아니다 ──────────────────────────────
+test('긴 제목은 경고만 내고 검증은 통과한다', () => {
+  const spec = {
+    root: 'c',
+    title: 'x'.repeat(100),
+    elements: { c: el('Card', { title: 'y'.repeat(90) }, ['t']), t: el('Text', { content: 'hi' }) },
+  };
+  const r = run(['--spec', writeSpec(spec), '--validate']);
+  assert.equal(r.code, 0, `stderr: ${r.err}`);
+  const j = JSON.parse(r.out);
+  assert.equal(j.warnings, 2, `stdout: ${r.out}\nstderr: ${r.err}`);
+});
