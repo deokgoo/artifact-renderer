@@ -44,7 +44,11 @@ duck-blog consumes this package as a dependency.
   (the default) **rejects** them at build time and points to `--bundle`. There is no silent fallback.
   Display-only form inputs (literal values) render as a static snapshot with a warning.
 
-## 3. Catalog — props schema for the 19 components
+## 3. Catalog — props schema for the 22 components
+
+> The table below is a summary. The authoritative, version-matched contract is
+> `artifact-build contract [ComponentName]` (JSON Schema derived from the catalog) —
+> run it when a prop is unclear instead of guessing.
 
 | Component | props | Notes |
 |---|---|---|
@@ -64,6 +68,9 @@ duck-blog consumes this package as a dependency.
 | Image | src(required), alt, caption? | |
 | LinkButton | href(required), label(required), variant(primary/secondary/ghost) | |
 | DataTable | columns(string[]), rows(**string[][]**) | ⚠️ pitfall 1 |
+| Code | code(required), title?, language?, diff?, lineNumbers? | diff colours +/-/@@ lines; no syntax highlighting |
+| Checklist | title?, items({text, state(done/doing/todo/blocked/dropped), note?}[], 1–20) | Report status lists |
+| Decision | question(required), options({label, pros?, cons?, chosen?}[], 2–4), decision?, rationale? | At most one option chosen |
 | Mermaid | chart(mermaid source), caption? | ⚠️ pitfall 2. Loaded from CDN — only artifacts using this component need network |
 | Chart | type(line/bar/doughnut), labels(string[]), series({label,data,color?}[]), horizontal?, colorByValue?, cutout?, ySuffix?, height?, caption? | Static mode renders build-time SVG (no network); --bundle mode lazy-loads chart.js. colorByValue: green/red by value sign for a single bar series. doughnut: single series, labels=segments, cutout=center hole (default "62%") |
 | HtmlEmbed | html(required, complete html document), height?(100–2000), title?, caption? | Sandboxed iframe (srcdoc, allow-scripts only). Parent tailwind tokens are not inherited — define styles inside the html. Omit height for postMessage auto-adjust. ⚠️ pitfall 6 |

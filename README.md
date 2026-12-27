@@ -81,7 +81,7 @@ Save a minimal spec as `spec.json`:
     "title": { "type": "Text", "props": { "content": "Hello, artifact", "variant": "h1" } },
     "intro": { "type": "Text", "props": { "content": "A declarative JSON spec, rendered to a single static HTML file.", "variant": "body" } },
     "card": { "type": "Card", "props": { "title": "At a glance" }, "children": ["stat", "badge"] },
-    "stat": { "type": "Stat", "props": { "label": "Components", "value": "19" } },
+    "stat": { "type": "Stat", "props": { "label": "Components", "value": "22" } },
     "badge": { "type": "Badge", "props": { "label": "static by default", "tone": "success" } }
   }
 }
@@ -102,6 +102,8 @@ A spec may also set optional top-level `lang` (the page's `<html lang>`, default
 
 - **Zero runtime dependencies (CLI only).** The React renderer is pre-bundled into the CLI package at build time, but it is inlined into the output HTML only in `--bundle` mode; the default static output contains no React. Only Node built-ins (`fs`, `path`, `os`, `url`) are used at runtime. The library entry point (`import ... from 'artifact-renderer'`) declares `react`, `@json-render/core`, `@json-render/react`, and `zod` as *optional* peer dependencies — install them only when using the library form; the CLI never needs them.
 - **Mermaid is loaded from CDN** (`mermaid@11.12.0` via jsdelivr) only when a spec actually contains a Mermaid component. Artifacts without Mermaid are fully offline.
+- **`artifact-build contract [ComponentName]`** prints the component contract as JSON, derived from the catalog zod schemas — agents read the installed version's contract instead of a copied table, so docs cannot drift from the schema.
+- **Editorial length warnings.** Over-long titles/labels/messages (e.g. a Card title over 80 chars) build with a warning, not an error — a soft guardrail against rambling agent output.
 - **HtmlEmbed** lets a spec embed raw HTML in a sandboxed iframe (`srcdoc`, `allow-scripts` only), with automatic height sync.
 
 ### Rendering modes
@@ -149,7 +151,7 @@ content: [
 
 Props are defined as zod schemas in `artifactCatalog` (exported), so you can validate LLM-generated specs before rendering.
 
-## Component catalog (19)
+## Component catalog (22)
 
 | Component | Purpose |
 |---|---|
@@ -166,6 +168,9 @@ Props are defined as zod schemas in `artifactCatalog` (exported), so you can val
 | Image | image + caption |
 | LinkButton | external link button |
 | DataTable | table (columns + string[][]) |
+| Code | code block, optional diff line colouring (`diff: true`) and line numbers |
+| Checklist | status checklist (done/doing/todo/blocked/dropped) |
+| Decision | decision record: question, options with pros/cons, chosen option |
 | Mermaid | diagram (loaded from CDN on demand) |
 | Chart | line/bar/doughnut chart (build-time SVG in static mode; chart.js lazy-loaded in --bundle mode) |
 | HtmlEmbed | raw HTML in a sandboxed iframe |
@@ -220,7 +225,8 @@ src/
   cli.ts             # artifact-build CLI
   cliEntry.tsx       # renderer bundle entry (pre-bundled into the CLI, --bundle mode)
   ArtifactSpecRenderer.tsx
-  artifactCatalog.ts # zod schemas for the 19 components
+  artifactCatalog.ts # zod schemas for the 22 components
+  contract.ts        # catalog-derived component contract (artifact-build contract)
   staticRenderer.ts  # build-time static HTML renderer (default mode)
   staticChart.ts     # build-time Chart → SVG rendering
 dist/                # build output (published to npm)

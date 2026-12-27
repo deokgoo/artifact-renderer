@@ -1,6 +1,6 @@
 ---
 name: artifact
-description: Use when the user asks to "make an artifact", build a small web app/widget/demo/dashboard, or create a local page. json-render spec artifacts (19-component catalog incl. HtmlEmbed for custom html). Local-only and zero-dependency — produces a static HTML preview via the artifact-build CLI. Publishing/sharing is a separate skill (artifact-publish).
+description: Use when the user asks to "make an artifact", build a small web app/widget/demo/dashboard, or create a local page. json-render spec artifacts (22-component catalog incl. HtmlEmbed for custom html). Local-only and zero-dependency — produces a static HTML preview via the artifact-build CLI. Publishing/sharing is a separate skill (artifact-publish).
 version: 2.7.0
 ---
 
@@ -14,7 +14,7 @@ Use this skill when the user asks to "make an artifact", "build a small app/widg
 ## Core principles
 
 - **Every artifact is a spec.** There used to be separate spec/html kinds; that distinction is gone.
-  Custom html goes inside the spec as the **HtmlEmbed component** (one of the 19 catalog components), not as a separate kind.
+  Custom html goes inside the spec as the **HtmlEmbed component** (one of the 22 catalog components), not as a separate kind.
   An html-only artifact is expressed as "a spec whose root is HtmlEmbed".
 - **Zero-dependency baseline.** With just this skill + the `artifact-renderer` package, you must be able to
   produce a local static html output. Firestore, a server, a DB, and tailwind are all optional.
@@ -41,7 +41,9 @@ Use this skill when the user asks to "make an artifact", "build a small app/widg
 
 ### 0. Spec first + gap assessment (before starting)
 
-Map the requirements onto the 19 components in `references/spec-format.md`
+Map the requirements onto the 22 components in `references/spec-format.md`
+(report sections → Code/Checklist/Decision; when a prop is unclear, run
+`artifact-build contract <ComponentName>` instead of guessing)
 (summary metric → Stat, table → DataTable, chart → Chart, flow diagram → Mermaid, input/state → TextInput/Select/Checkbox + setState, etc.).
 
 - **If there is a gap, consider extending the catalog first** — the normal path for a missing component is to add it

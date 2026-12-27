@@ -1,6 +1,6 @@
 ---
 name: artifact
-description: Use when the user asks to "make an artifact", build a small web app/widget/demo/dashboard, or create a local page. json-render spec artifacts (19-component catalog incl. HtmlEmbed for custom html). Local-only and zero-dependency — produces a static HTML preview via the artifact-build CLI. Publishing/sharing is a separate skill (artifact-publish).
+description: Use when the user asks to "make an artifact", build a small web app/widget/demo/dashboard, or create a local page. json-render spec artifacts (22-component catalog incl. HtmlEmbed for custom html). Local-only and zero-dependency — produces a static HTML preview via the artifact-build CLI. Publishing/sharing is a separate skill (artifact-publish).
 version: 2.7.0
 ---
 
@@ -12,7 +12,7 @@ version: 2.7.0
 ## 핵심 원칙
 
 - **모든 아티팩트는 spec이다.** 예전에는 spec/html 두 kind가 있었지만 지금은 폐지됐다.
-  커스텀 html이 필요하면 별도 kind가 아니라 spec 안의 **HtmlEmbed 컴포넌트**(19개 카탈로그 중 하나)로 삽입한다.
+  커스텀 html이 필요하면 별도 kind가 아니라 spec 안의 **HtmlEmbed 컴포넌트**(22개 카탈로그 중 하나)로 삽입한다.
   html만 있는 아티팩트도 "root가 HtmlEmbed인 spec"으로 표현한다.
 - **무의존 기준선(zero-dependency baseline).** 스킬 + `artifact-renderer` 패키지만 있으면
   로컬 정적 html 산출물을 낼 수 있어야 한다. Firestore·서버·DB·tailwind는 선택 사항이다.
@@ -39,7 +39,7 @@ version: 2.7.0
 
 ### 0. spec 우선 + 갭 판단 (작업 시작 전)
 
-요구사항을 `references/spec-format.md`의 19개 컴포넌트에 매핑한다
+요구사항을 `references/spec-format.md`의 22개 컴포넌트에 매핑한다
 (요약 지표→Stat, 표→DataTable, 차트→Chart, 흐름도→Mermaid, 입력/상태→TextInput/Select/Checkbox+setState 등).
 
 - **갭이 있으면 카탈로그 확장을 먼저 검토한다** — 빠진 컴포넌트는 외부 저장소
