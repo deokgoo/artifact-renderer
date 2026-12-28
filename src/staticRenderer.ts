@@ -660,7 +660,7 @@ export class StaticRenderer {
         const num = lineNumbers
           ? `<span class="${cls('mr-3 inline-block w-8 select-none text-right', C.muted)}">${i + 1}</span>`
           : '';
-        return `<span class="${cls('block px-3', diffClass)}">${num}<span>${escapeHtml(line || '\u00a0')}</span></span>`;
+        return `<span class="${cls('block w-max min-w-full px-3', diffClass)}">${num}<span>${escapeHtml(line || '\u00a0')}</span></span>`;
       })
       .join('');
     return (
@@ -678,7 +678,7 @@ export class StaticRenderer {
       : [];
     const glyphs: Record<string, { glyph: string; cls: string }> = {
       done: { glyph: '✓', cls: 'text-[#16a34a] dark:text-[#4ade80]' },
-      doing: { glyph: '◐', cls: C.accent },
+      doing: { glyph: '▸', cls: C.accent },
       todo: { glyph: '○', cls: C.muted },
       blocked: { glyph: '✕', cls: 'text-[#dc2626] dark:text-[#f87171]' },
       dropped: { glyph: '–', cls: C.muted },
