@@ -663,7 +663,7 @@ const rawComponents: Record<string, (ctx: any) => ReactNode> = {
           <pre className={`overflow-x-auto bg-[#f3f4f6] py-3 font-mono text-[13px] leading-relaxed dark:bg-[#2d3139] ${C.text}`}>
             <code>
               {lines.map((line: string, i: number) => (
-                <span key={i} className={`block px-3 ${diffClass(line)}`}>
+                <span key={i} className={`block w-max min-w-full px-3 ${diffClass(line)}`}>
                   {props.lineNumbers && (
                     <span className={`mr-3 inline-block w-8 select-none text-right ${C.muted}`}>{i + 1}</span>
                   )}
@@ -679,7 +679,7 @@ const rawComponents: Record<string, (ctx: any) => ReactNode> = {
     Checklist: ({ props }) => {
       const glyphs: Record<string, { glyph: string; cls: string }> = {
         done: { glyph: '✓', cls: 'text-[#16a34a] dark:text-[#4ade80]' },
-        doing: { glyph: '◐', cls: C.accent },
+        doing: { glyph: '▸', cls: C.accent },
         todo: { glyph: '○', cls: C.muted },
         blocked: { glyph: '✕', cls: 'text-[#dc2626] dark:text-[#f87171]' },
         dropped: { glyph: '–', cls: C.muted },
