@@ -983,7 +983,7 @@ const html = step('assemble', () => {
 <body class="bg-white dark:bg-[#0d1017]">`;
 
   const creditFooter = args.credit
-    ? `<footer style="padding:16px 24px;text-align:center;font-size:12px;opacity:.55"><a href="https://github.com/deokgoo/artifact-renderer" style="color:inherit;text-decoration:none">Built with artifact-renderer</a></footer>`
+    ? `<footer class="text-[#6b7280] dark:text-[#9ca3af]" style="padding:16px 24px;text-align:center;font-size:12px"><a href="https://github.com/deokgoo/artifact-renderer" style="color:inherit;text-decoration:none">Built with artifact-renderer</a></footer>`
     : '';
 
   if (bundleMode) {
