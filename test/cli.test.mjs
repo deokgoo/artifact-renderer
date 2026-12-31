@@ -919,3 +919,31 @@ test('긴 제목은 경고만 내고 검증은 통과한다', () => {
   const j = JSON.parse(r.out);
   assert.equal(j.warnings, 2, `stdout: ${r.out}\nstderr: ${r.err}`);
 });
+
+// ── --credit: opt-in 공유 크레딧 푸터 ────────────────────────────────────
+test('--credit 켜면 Built with 푸터가 들어가고, 기본값은 꺼짐', () => {
+  const spec = {
+    root: 't',
+    elements: { t: { type: 'Text', props: { content: 'hello' }, children: [] } },
+  };
+  const specFile = writeSpec(spec);
+  const withCredit = path.join(tmp, `credit-${++specCounter}.html`);
+  const r1 = run(['--spec', specFile, '--out', withCredit, '--credit']);
+  assert.equal(r1.code, 0, `stderr: ${r1.err}`);
+  assert.ok(fs.readFileSync(withCredit, 'utf8').includes('Built with artifact-renderer'));
+
+  const without = path.join(tmp, `nocredit-${++specCounter}.html`);
+  const r2 = run(['--spec', specFile, '--out', without]);
+  assert.equal(r2.code, 0, `stderr: ${r2.err}`);
+  assert.ok(!fs.readFileSync(without, 'utf8').includes('Built with artifact-renderer'));
+});
+
+test('--credit은 --validate와 함께 쓸 수 없다', () => {
+  const spec = {
+    root: 't',
+    elements: { t: { type: 'Text', props: { content: 'hello' }, children: [] } },
+  };
+  const r = run(['--spec', writeSpec(spec), '--validate', '--credit']);
+  assert.notEqual(r.code, 0);
+  assert.ok(r.err.includes('--credit cannot be used'), `stderr: ${r.err}`);
+});
