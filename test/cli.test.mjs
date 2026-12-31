@@ -930,7 +930,10 @@ test('--credit 켜면 Built with 푸터가 들어가고, 기본값은 꺼짐', (
   const withCredit = path.join(tmp, `credit-${++specCounter}.html`);
   const r1 = run(['--spec', specFile, '--out', withCredit, '--credit']);
   assert.equal(r1.code, 0, `stderr: ${r1.err}`);
-  assert.ok(fs.readFileSync(withCredit, 'utf8').includes('Built with artifact-renderer'));
+  const creditHtml = fs.readFileSync(withCredit, 'utf8');
+  assert.ok(creditHtml.includes('Built with artifact-renderer'));
+  // 다크 모드에서도 보이도록 muted 색상 클래스 (color:inherit는 기본 검정을 물려받음)
+  assert.ok(creditHtml.includes('dark:text-[#9ca3af]'));
 
   const without = path.join(tmp, `nocredit-${++specCounter}.html`);
   const r2 = run(['--spec', specFile, '--out', without]);
