@@ -2,6 +2,11 @@
 
 [English](README.md) | **한국어**
 
+**Raw HTML fails silently. A spec fails the build.**
+(raw HTML은 조용히 깨지고, spec은 빌드에서 걸립니다.)
+
+AI가 raw HTML을 쓰면 작은 실수가 잘못 렌더링되고, 사람이 보기 전까지 아무도 모릅니다. 여기서는 AI가 고정된 22종 컴포넌트 카탈로그에 맞춰 선언적 JSON spec을 쓰고, spec은 빌드 시점에 스키마 검증을 거칩니다. 잘못된 아티팩트는 깨진 채로 나가는 대신, 에이전트가 고칠 수 있는 에러와 함께 빌드가 실패합니다. 형식을 자주 어기는 로컬 모델에서 특히 중요합니다.
+
 선언적 JSON spec을 React UI([json-render](https://json-render.dev) 기반)로 렌더링하고, 단일 파일 정적 HTML 페이지로 빌드합니다. 에이전트 스킬이 함께 제공되어 AI 에이전트가 아티팩트 작성을 끝까지 수행할 수 있습니다.
 
 **하나의 저장소, 전부 포함:** 렌더러 라이브러리, `artifact-build` CLI(CLI 실행 기준 런타임 의존성 0, React 사전 번들), 에이전트 스킬.
@@ -10,7 +15,25 @@
 
 ![정적 HTML로 렌더링된 데모 아티팩트: spec이 원본, HTML은 미리보기 가능한 캐시](docs/demo.png)
 
-위 스크린샷 자체가 아티팩트입니다 — [`examples/demo.spec.json`](examples/demo.spec.json)을 단일 정적 HTML 파일(약 25KB)로 렌더링한 결과입니다. `artifact-build --spec examples/demo.spec.json`으로 다시 빌드할 수 있습니다.
+위 스크린샷 자체가 아티팩트입니다 — [`examples/demo.spec.json`](examples/demo.spec.json)을 단일 정적 HTML 파일(약 26KB, `--credit` 푸터 포함)로 렌더링한 결과입니다. `artifact-build --spec examples/demo.spec.json --credit`으로 다시 빌드할 수 있습니다.
+
+### 빌드가 실패하면 이렇게 보입니다
+
+타입 하나가 틀린 spec — `Stat.value`는 문자열이어야 하는데 모델이 숫자를 썼습니다:
+
+```json
+"stats": { "type": "Stat", "props": { "label": "Downloads", "value": 614, "hint": "last 7 days" } }
+```
+
+빌드는 거부하고, 어디가 틀렸는지 정확히 말합니다:
+
+```text
+Error: spec schema validation failed:
+  - elements.stats.props.value: Invalid input: expected string, received number
+Hint: Check that component types and props match the catalog schema.
+```
+
+raw HTML이었다면 `614`는 멀쩡히 렌더링됐을 겁니다 — 그리고 정작 페이지를 깨는 다음 실수도 똑같이 조용히 나갔겠죠. spec은 diff도 쉽습니다. 마크업 벽이 아니라 JSON을 리뷰하면 됩니다. 산출물이 standalone HTML이라 그대로 공유하거나 블로그에 넣을 수도 있습니다. 공유 페이지에 작은 "Built with artifact-renderer" 푸터를 넣고 싶으면 `--credit`을 붙이세요 (opt-in, 기본 꺼짐).
 
 ## 빠른 시작
 
