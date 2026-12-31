@@ -13,7 +13,7 @@ AI가 raw HTML을 쓰면 작은 실수가 잘못 렌더링되고, 사람이 보�
 
 배경 글: [artifact-renderer를 만든 이유](https://duckblog.dev/blog/ai/why-i-built-artifact-renderer) (한국어 블로그 글).
 
-![정적 HTML로 렌더링된 데모 아티팩트: spec이 원본, HTML은 미리보기 가능한 캐시](docs/demo.png)
+![정적 HTML로 렌더링된 데모 아티팩트: spec이 원본, HTML은 미리보기 가능한 캐시](docs/demo.gif)
 
 위 스크린샷 자체가 아티팩트입니다 — [`examples/demo.spec.json`](examples/demo.spec.json)을 단일 정적 HTML 파일(약 26KB, `--credit` 푸터 포함)로 렌더링한 결과입니다. `artifact-build --spec examples/demo.spec.json --credit`으로 다시 빌드할 수 있습니다.
 
