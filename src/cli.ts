@@ -28,12 +28,13 @@ import { componentContracts } from './contract';
  *
  * Usage:
  *   artifact-build contract [ComponentName]   # print the component contract (JSON)
- *   artifact-build --spec <spec.json> [--out <html-file>] [--validate] [--bundle] [--verbose]
+ *   artifact-build --spec <spec.json> [--out <html-file>] [--validate] [--bundle] [--credit] [--verbose]
  *   artifact-build --dir ~/artifacts/{slug}   # reads spec.json
  *   artifact-build --extract-spec <html-file> [--out <spec.json>]   # extract spec from html
  *
  * Options:
  *   --validate  Validate the spec only, without building (for CI/lint). Result via exit code.
+ *   --credit    Add a small "Built with artifact-renderer" footer (opt-in).
  *   --bundle    Interactive mode — inline the React bundle (default: static mode).
  *   --extract-spec <html-file>
  *               Extract the spec embedded in built html. The extracted spec must
@@ -125,7 +126,7 @@ if (process.argv[2] === 'contract') {
 //   - 값 플래그 중복 지정 실패 (불리언 플래그는 중복 허용 — 멱등)
 //   - 짧은 플래그는 결합 가능 (-hV 등, 문자별 해석)
 const VALUE_FLAGS = new Set(['spec', 'dir', 'out', 'extract-spec']);
-const BOOLEAN_FLAGS = new Set(['validate', 'verbose', 'help', 'version', 'bundle']);
+const BOOLEAN_FLAGS = new Set(['validate', 'verbose', 'help', 'version', 'bundle', 'credit']);
 const SHORT_FLAGS: Record<string, string> = { h: 'help', V: 'version' };
 
 const args: Record<string, string | true> = {};
@@ -214,6 +215,13 @@ if (args['extract-spec'] && (args.spec || args.dir)) {
   );
 }
 
+if (args.credit && (args.validate || args['extract-spec'])) {
+  fail(
+    '--credit cannot be used together with --validate/--extract-spec.',
+    '--credit only affects built html output.'
+  );
+}
+
 if (args['extract-spec'] && args.validate) {
   fail(
     '--validate cannot be used together with --extract-spec.',
@@ -242,7 +250,7 @@ Usage:
   artifact-build contract [ComponentName]   # print the component contract (JSON,
                                             # derived from the catalog — the single
                                             # source of truth for props/slots)
-  artifact-build --spec <spec.json> [--out <html-file>] [--validate] [--bundle] [--verbose]
+  artifact-build --spec <spec.json> [--out <html-file>] [--validate] [--bundle] [--credit] [--verbose]
   artifact-build --dir ~/artifacts/{slug}   # reads spec.json
   artifact-build --extract-spec <html-file> [--out <spec.json>]   # extract spec from html
 
@@ -258,6 +266,8 @@ Options:
                      as form input ($bindState) or Button events.
                      If static mode meets an element it cannot render, the
                      build fails and points to --bundle (no silent fallback).
+  --credit           add a small "Built with artifact-renderer" footer link
+                     to the built html (opt-in, off by default).
   --extract-spec <html-file>
                      extract the spec embedded in built html. The extracted
                      spec must pass full re-validation; without --out it is
@@ -972,6 +982,10 @@ const html = step('assemble', () => {
 </head>
 <body class="bg-white dark:bg-[#0d1017]">`;
 
+  const creditFooter = args.credit
+    ? `<footer style="padding:16px 24px;text-align:center;font-size:12px;opacity:.55"><a href="https://github.com/deokgoo/artifact-renderer" style="color:inherit;text-decoration:none">Built with artifact-renderer</a></footer>`
+    : '';
+
   if (bundleMode) {
     // 렌더러 번들 — 패키지 빌드 시 사전 생성된 dist/renderer-bundle.js를 인라인.
     // cwd에서 react/@json-render를 해석하지 않는다 (무의존 기준선).
@@ -988,6 +1002,7 @@ const html = step('assemble', () => {
       .replace(/<\/(script)/gi, '<\\/$1');
     return `${head}
 <div id="root"></div>
+${creditFooter}
 ${specScript}
 <script>${bundleJs}</script>
 </body>
@@ -996,6 +1011,7 @@ ${specScript}
 
   return `${head}
 ${bodyHtml}
+${creditFooter}
 ${specScript}
 </body>
 </html>`;

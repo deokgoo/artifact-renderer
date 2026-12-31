@@ -2,6 +2,10 @@
 
 **English** | [한국어](README.ko.md)
 
+**Raw HTML fails silently. A spec fails the build.**
+
+When an AI writes raw HTML, a small mistake renders wrong and nobody notices until a human looks. Here the AI writes a declarative JSON spec against a fixed 22-component catalog instead: the spec is schema-validated at build time, so a malformed artifact fails the build with an error the agent can fix — instead of shipping broken. That matters most with local models, which drift from formats far more than frontier ones.
+
 Render declarative JSON specs into React UI (via [json-render](https://json-render.dev)) and build them into single-file static HTML pages. Ships with agent skills so an AI agent can author artifacts end-to-end.
 
 **One repo, everything included:** the renderer library, the `artifact-build` CLI (zero runtime dependencies for CLI execution, React pre-bundled), and the agent skills.
@@ -10,7 +14,25 @@ Background: [why I built artifact-renderer](https://duckblog.dev/blog/ai/why-i-b
 
 ![Demo artifact rendered to static HTML: spec is the source, HTML is a previewable cache](docs/demo.png)
 
-The screenshot above is itself an artifact — rendered from [`examples/demo.spec.json`](examples/demo.spec.json) into a single static HTML file (~25KB). Rebuild it with `artifact-build --spec examples/demo.spec.json`.
+The screenshot above is itself an artifact — rendered from [`examples/demo.spec.json`](examples/demo.spec.json) into a single static HTML file (~26KB, `--credit` footer included). Rebuild it with `artifact-build --spec examples/demo.spec.json --credit`.
+
+### What a failed build looks like
+
+A spec with one wrong type — `Stat.value` must be a string, the model wrote a number:
+
+```json
+"stats": { "type": "Stat", "props": { "label": "Downloads", "value": 614, "hint": "last 7 days" } }
+```
+
+The build refuses, and says exactly where:
+
+```text
+Error: spec schema validation failed:
+  - elements.stats.props.value: Invalid input: expected string, received number
+Hint: Check that component types and props match the catalog schema.
+```
+
+Raw HTML would have rendered `614` just fine — and the next mistake, the one that actually breaks the page, would have shipped just as quietly. The spec is also diffable: review the JSON, not a wall of markup. And because the output is a standalone HTML file, you can share it or drop it into a blog post as-is. Add `--credit` if you want a small "Built with artifact-renderer" footer on shared pages (opt-in, off by default).
 
 ## Quick start
 
