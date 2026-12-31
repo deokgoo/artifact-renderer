@@ -12,7 +12,7 @@ Render declarative JSON specs into React UI (via [json-render](https://json-rend
 
 Background: [why I built artifact-renderer](https://duckblog.dev/blog/ai/why-i-built-artifact-renderer) (blog post in Korean).
 
-![Demo artifact rendered to static HTML: spec is the source, HTML is a previewable cache](docs/demo.png)
+![Demo artifact rendered to static HTML: spec is the source, HTML is a previewable cache](docs/demo.gif)
 
 The screenshot above is itself an artifact — rendered from [`examples/demo.spec.json`](examples/demo.spec.json) into a single static HTML file (~26KB, `--credit` footer included). Rebuild it with `artifact-build --spec examples/demo.spec.json --credit`.
 
